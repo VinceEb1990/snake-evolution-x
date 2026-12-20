@@ -1,0 +1,671 @@
+(() => {
+  'use strict';
+
+  const $ = (id) => document.getElementById(id);
+  const app = $('app');
+  const menu = $('menu');
+  const supportedVibration = typeof navigator.vibrate === 'function';
+  const storage = {
+    get(key, fallback) {
+      try {
+        const value = localStorage.getItem(key);
+        return value === null ? fallback : value;
+      } catch {
+        return fallback;
+      }
+    },
+    set(key, value) {
+      try {
+        localStorage.setItem(key, value);
+      } catch {
+        return false;
+      }
+      return true;
+    },
+  };
+  const translations = {
+    de: {
+      start: '▶ START / NEU',
+      menu: '☰ MENÜ',
+      score: 'PUNKTE',
+      best: 'REKORD',
+      speed: 'TEMPO',
+      settings: '⚙️ Einstellungen',
+      mode: 'Spielmodus',
+      arcade: 'Arcade mit Fähigkeiten',
+      classicMode: 'Klassisch',
+      speedLabel: 'Geschwindigkeit',
+      arena: 'Arena',
+      square: 'Klassisch',
+      hex: 'Hexagon · 6 Seiten',
+      oct: 'Oktagon · 8 Seiten',
+      pit: 'Quadrat mit Mittelloch',
+      maze: 'Quadratisches Labyrinth',
+      theme: 'Design',
+      retro: 'Nokia 3310 Retro',
+      modern: 'Future',
+      jungle: 'Jungle',
+      lava: 'Lava',
+      walk: 'Wanderlust · Real World',
+      audio: '🎵 Musik & Sounds',
+      soundOn: 'Musik einschalten',
+      keyFeedback: 'Tastenfeedback',
+      eat: 'Fressen',
+      power: 'Spezialfähigkeit',
+      background: 'Hintergrundmusik',
+      vibration: '📳 Vibration',
+      vibOn: 'Vibration einschalten',
+      vibrationUnsupported: 'Vibration wird von diesem Browser/Gerät nicht unterstützt.',
+      vibrationSupported: 'Vibration verfügbar. Tippe auf „Testen“, um sie zu prüfen.',
+      testVibration: '📳 Testen',
+      resume: '▶ Weiter (3 Sekunden)',
+      defaultName: 'Standardname',
+      leaderboard: '🏆 Top 10 Highscores',
+      rank: 'Platz',
+      player: 'Name',
+      points: 'Punkte',
+      emptyScores: 'Noch keine Highscores.',
+      multiplayer: '👥 Multiplayer',
+      language: 'Sprache / Language',
+      german: '🇩🇪 Deutsch',
+      english: '🇬🇧 English',
+      close: 'Schließen',
+      choosePlayers: 'Multiplayer einrichten',
+      playerCount: 'Anzahl Spieler',
+      playerName: 'Name Spieler',
+      play: 'Runde starten',
+      helpMode: 'Wähle, ob du mit Spezialfähigkeiten oder klassisch spielen möchtest.',
+      helpSpeed: 'Lege fest, wie schnell die Schlange unterwegs ist.',
+      helpArena: 'Wähle die Form und Hindernisse des Spielfelds.',
+      helpTheme: 'Wähle das Aussehen des Spiels; die Auswahl wird gespeichert.',
+      helpName: 'Dieser Name wird standardmäßig für deine Highscores verwendet.',
+      helpLanguage: 'Wähle die Sprache der Spieloberfläche.',
+      helpMultiplayer: 'Bis zu vier Personen spielen nacheinander und vergleichen ihre Punkte.',
+      helpScores: 'Hier stehen die zehn besten lokalen Ergebnisse mit Namen.',
+      helpSound: 'Schalte Musik ein oder passe die Lautstärke der einzelnen Sounds an.',
+      helpVibration: 'Aktiviere haptisches Feedback, sofern dein Gerät es unterstützt.',
+      helpSoundKey: 'Stelle die Lautstärke des Tastentons ein.',
+      helpSoundEat: 'Stelle die Lautstärke des Tons beim Fressen ein.',
+      helpSoundPower: 'Stelle die Lautstärke des Fähigkeitstons ein.',
+      helpSoundBg: 'Stelle die Lautstärke der Hintergrundmusik ein.',
+      helpVibKey: 'Stelle die Stärke des haptischen Feedbacks bei Tastendruck ein.',
+      helpVibEat: 'Stelle die Stärke der Vibration beim Fressen ein.',
+      helpVibPower: 'Stelle die Stärke der Vibration beim Einsatz einer Fähigkeit ein.',
+      ready: 'BEREIT?',
+      startPrompt: 'START drücken',
+      pause: 'PAUSE',
+      menuOpened: 'Menü geöffnet',
+      gameOver: 'GAME OVER',
+      won: 'GEWONNEN!',
+      points: 'Punkte',
+      nextPlayer: 'Nächster Spieler',
+      nextPrompt: 'Weiter mit START',
+      results: 'Rundenergebnisse',
+      save: 'Speichern',
+      arenaError: 'ARENA-FEHLER',
+      noStart: 'Kein Startpunkt',
+      ability: '⚡ Fähigkeit einsetzen',
+      unsupportedName: 'Spieler',
+    },
+    en: {
+      start: '▶ START / NEW',
+      menu: '☰ MENU',
+      score: 'SCORE',
+      best: 'BEST',
+      speed: 'SPEED',
+      settings: '⚙️ Settings',
+      mode: 'Game mode',
+      arcade: 'Arcade with abilities',
+      classicMode: 'Classic',
+      speedLabel: 'Speed',
+      arena: 'Arena',
+      square: 'Classic',
+      hex: 'Hexagon · 6 sides',
+      oct: 'Octagon · 8 sides',
+      pit: 'Square with center pit',
+      maze: 'Square maze',
+      theme: 'Design',
+      retro: 'Nokia 3310 Retro',
+      modern: 'Future',
+      jungle: 'Jungle',
+      lava: 'Lava',
+      walk: 'Wanderlust · Real World',
+      audio: '🎵 Music & sounds',
+      soundOn: 'Enable music',
+      keyFeedback: 'Button feedback',
+      eat: 'Eating',
+      power: 'Special ability',
+      background: 'Background music',
+      vibration: '📳 Vibration',
+      vibOn: 'Enable vibration',
+      vibrationUnsupported: 'Vibration is not supported by this browser/device.',
+      vibrationSupported: 'Vibration available. Tap “Test” to check it.',
+      testVibration: '📳 Test',
+      resume: '▶ Resume (3 seconds)',
+      defaultName: 'Default name',
+      leaderboard: '🏆 Top 10 High Scores',
+      rank: 'Rank',
+      player: 'Name',
+      points: 'Points',
+      emptyScores: 'No high scores yet.',
+      multiplayer: '👥 Multiplayer',
+      language: 'Language / Sprache',
+      german: '🇩🇪 Deutsch',
+      english: '🇬🇧 English',
+      close: 'Close',
+      choosePlayers: 'Set up multiplayer',
+      playerCount: 'Number of players',
+      playerName: 'Player name',
+      play: 'Start round',
+      helpMode: 'Choose whether to play with special abilities or classic rules.',
+      helpSpeed: 'Set how fast the snake moves.',
+      helpArena: 'Choose the shape and obstacles of the playfield.',
+      helpTheme: 'Choose the game appearance; your selection is saved.',
+      helpName: 'This name is used by default for your high scores.',
+      helpLanguage: 'Choose the language used in the game.',
+      helpMultiplayer: 'Up to four people take turns and compare their scores.',
+      helpScores: 'Your ten best local results and their names appear here.',
+      helpSound: 'Enable music or adjust the volume of individual sounds.',
+      helpVibration: 'Enable haptic feedback if your device supports it.',
+      helpSoundKey: 'Adjust the volume of button sounds.',
+      helpSoundEat: 'Adjust the volume of the eating sound.',
+      helpSoundPower: 'Adjust the volume of the ability sound.',
+      helpSoundBg: 'Adjust the background music volume.',
+      helpVibKey: 'Adjust the haptic feedback strength for button presses.',
+      helpVibEat: 'Adjust the vibration strength when eating.',
+      helpVibPower: 'Adjust vibration strength when using an ability.',
+      ready: 'READY?',
+      startPrompt: 'Press START',
+      pause: 'PAUSED',
+      menuOpened: 'Menu opened',
+      gameOver: 'GAME OVER',
+      won: 'YOU WON!',
+      points: 'Points',
+      nextPlayer: 'Next player',
+      nextPrompt: 'Press START to continue',
+      results: 'Round results',
+      save: 'Save score',
+      arenaError: 'ARENA ERROR',
+      noStart: 'No starting position',
+      ability: '⚡ Use ability',
+      unsupportedName: 'Player',
+    },
+  };
+
+  let language = storage.get('snakeXLanguage', 'de') === 'en' ? 'en' : 'de';
+  let multiplayerPlayers = [];
+  let multiplayerScores = [];
+  let playerIndex = 0;
+  let multiplayerActive = false;
+  let awaitingNextPlayer = false;
+  let runOpen = false;
+  let lastRecordedRun = '';
+  let lastObservedEnd = '';
+  let pendingScore = null;
+
+  function t(key) {
+    return translations[language][key] || translations.de[key] || key;
+  }
+
+  function helpAfter(label, key) {
+    const help = document.createElement('small');
+    help.className = 'setting-help';
+    help.dataset.helpKey = key;
+    help.textContent = t(key);
+    label.insertAdjacentElement('afterend', help);
+  }
+
+  function addDescriptionAndSettings() {
+    const selectHelp = [
+      ['mode', 'helpMode'],
+      ['speed', 'helpSpeed'],
+      ['arena', 'helpArena'],
+      ['theme', 'helpTheme'],
+    ];
+    for (const [id, key] of selectHelp) {
+      const field = $(id);
+      if (field) helpAfter(field.closest('label'), key);
+    }
+
+    const identity = document.createElement('label');
+    identity.className = 'extra-setting';
+    identity.innerHTML = `${t('defaultName')}<input id="defaultName" maxlength="18" autocomplete="nickname">`;
+    menu.insertBefore(identity, $('resume'));
+    helpAfter(identity, 'helpName');
+
+    const languageBox = document.createElement('div');
+    languageBox.className = 'extra-setting language-setting';
+    languageBox.innerHTML = `<strong>${t('language')}</strong><div class="language-buttons"><button type="button" data-language="de">${t('german')}</button><button type="button" data-language="en">${t('english')}</button></div>`;
+    menu.insertBefore(languageBox, $('resume'));
+    helpAfter(languageBox, 'helpLanguage');
+
+    const multiplayer = document.createElement('button');
+    multiplayer.id = 'multiplayerBtn';
+    multiplayer.type = 'button';
+    multiplayer.className = 'extra-button';
+    multiplayer.textContent = t('multiplayer');
+    menu.insertBefore(multiplayer, $('resume'));
+    helpAfter(multiplayer, 'helpMultiplayer');
+
+    const leaderboard = document.createElement('section');
+    leaderboard.className = 'leaderboard';
+    leaderboard.innerHTML = `<h3>${t('leaderboard')}</h3><div class="leaderboard-table-wrap"><table><thead><tr><th>${t('rank')}</th><th>${t('player')}</th><th>${t('points')}</th></tr></thead><tbody id="highscoreRows"></tbody></table></div>`;
+    menu.insertBefore(leaderboard, $('resume'));
+    helpAfter(leaderboard, 'helpScores');
+
+    const soundSection = $('soundOn').closest('.audio');
+    const vibrationSection = $('vibOn').closest('.audio');
+    helpAfter(soundSection, 'helpSound');
+    const vibInfo = document.createElement('p');
+    vibInfo.className = 'vibration-status';
+    vibInfo.id = 'vibrationStatus';
+    vibrationSection.append(vibInfo);
+    const testButton = document.createElement('button');
+    testButton.type = 'button';
+    testButton.id = 'testVibration';
+    testButton.className = 'extra-button';
+    testButton.textContent = t('testVibration');
+    vibrationSection.append(testButton);
+    helpAfter(vibrationSection, 'helpVibration');
+    const soundHelpKeys = ['helpSoundKey', 'helpSoundEat', 'helpSoundPower', 'helpSoundBg'];
+    soundSection.querySelectorAll('.row').forEach((row, index) => {
+      helpAfter(row, soundHelpKeys[index]);
+    });
+    const vibrationHelpKeys = ['helpVibKey', 'helpVibEat', 'helpVibPower'];
+    vibrationSection.querySelectorAll('.row').forEach((row, index) => {
+      helpAfter(row, vibrationHelpKeys[index]);
+    });
+
+    const dialog = document.createElement('div');
+    dialog.id = 'multiplayerDialog';
+    dialog.className = 'setup-backdrop';
+    dialog.hidden = true;
+    dialog.innerHTML = `<section class="setup-dialog" role="dialog" aria-modal="true" aria-labelledby="setupTitle"><h2 id="setupTitle">${t('choosePlayers')}</h2><label>${t('playerCount')}<select id="playerCount"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4" selected>4</option></select></label><div id="playerNameFields"></div><div class="dialog-actions"><button type="button" id="cancelMultiplayer">${t('close')}</button><button type="button" id="beginMultiplayer">${t('play')}</button></div></section>`;
+    document.body.append(dialog);
+
+    const scoreDialog = document.createElement('div');
+    scoreDialog.id = 'scoreDialog';
+    scoreDialog.className = 'setup-backdrop';
+    scoreDialog.hidden = true;
+    scoreDialog.innerHTML = `<section class="setup-dialog" role="dialog" aria-modal="true" aria-labelledby="scoreDialogTitle"><h2 id="scoreDialogTitle">${t('leaderboard')}</h2><p id="scoreDialogPoints"></p><label>${t('player')}<input id="scoreName" maxlength="18" autocomplete="nickname"></label><div class="dialog-actions"><button type="button" id="saveScore">${t('save')}</button></div></section>`;
+    document.body.append(scoreDialog);
+  }
+
+  function scores() {
+    try {
+      const value = JSON.parse(localStorage.getItem('snakeXScores') || '[]');
+      return Array.isArray(value) ? value.filter((row) => row && typeof row.name === 'string' && Number.isFinite(Number(row.score))) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function renderScores() {
+    const rows = $('highscoreRows');
+    if (!rows) return;
+    const results = scores().sort((a, b) => Number(b.score) - Number(a.score)).slice(0, 10);
+    rows.replaceChildren();
+    if (!results.length) {
+      const row = rows.insertRow();
+      const cell = row.insertCell();
+      cell.colSpan = 3;
+      cell.textContent = t('emptyScores');
+      return;
+    }
+    results.forEach((result, index) => {
+      const row = rows.insertRow();
+      row.insertCell().textContent = String(index + 1);
+      row.insertCell().textContent = result.name;
+      row.insertCell().textContent = String(result.score);
+    });
+  }
+
+  function saveScore(name, score) {
+    const cleanName = name.trim().slice(0, 18) || t('unsupportedName');
+    const table = scores();
+    table.push({ name: cleanName, score: Number(score), date: Date.now() });
+    table.sort((a, b) => Number(b.score) - Number(a.score));
+    storage.set('snakeXScores', JSON.stringify(table.slice(0, 10)));
+    renderScores();
+  }
+
+  function updateVibrationStatus() {
+    const status = $('vibrationStatus');
+    if (!status) return;
+    status.textContent = supportedVibration ? t('vibrationSupported') : t('vibrationUnsupported');
+    $('testVibration').disabled = !supportedVibration;
+  }
+
+  function updateLanguage() {
+    document.documentElement.lang = language;
+    $('start').textContent = t('start');
+    $('menuBtn').textContent = t('menu');
+    $('menu').querySelector('h2').textContent = t('settings');
+
+    const hud = document.querySelectorAll('.hud div');
+    [t('score'), t('best'), t('speed')].forEach((value, index) => {
+      if (hud[index]?.firstChild) hud[index].firstChild.nodeValue = value;
+    });
+    const labelText = { mode: 'mode', speed: 'speedLabel', arena: 'arena', theme: 'theme' };
+    for (const [id, key] of Object.entries(labelText)) {
+      const label = $(id).closest('label');
+      label.firstChild.nodeValue = `${t(key)} `;
+    }
+    const options = {
+      mode: [['arcade', 'arcade'], ['classic', 'classicMode']],
+      arena: [['square', 'square'], ['hex', 'hex'], ['oct', 'oct'], ['pit', 'pit'], ['maze', 'maze']],
+      theme: [['retro', 'retro'], ['modern', 'modern'], ['jungle', 'jungle'], ['lava', 'lava'], ['walk', 'walk']],
+    };
+    for (const [id, entries] of Object.entries(options)) {
+      for (const [value, key] of entries) {
+        const option = $(id).querySelector(`option[value="${value}"]`);
+        if (option) option.textContent = t(key);
+      }
+    }
+    const labels = document.querySelectorAll('.audio h3');
+    [t('audio'), t('vibration')].forEach((value, index) => {
+      if (labels[index]) labels[index].textContent = value;
+    });
+    $('soundOn').setAttribute('aria-label', t('soundOn'));
+    $('vibOn').setAttribute('aria-label', t('vibOn'));
+    for (const [direction, label] of Object.entries({
+      up: language === 'en' ? 'Up' : 'Hoch',
+      down: language === 'en' ? 'Down' : 'Runter',
+      left: language === 'en' ? 'Left' : 'Links',
+      right: language === 'en' ? 'Right' : 'Rechts',
+    })) {
+      document.querySelector(`[data-dir="${direction}"]`)?.setAttribute('aria-label', label);
+    }
+    $('game').setAttribute('aria-label', language === 'en' ? 'Snake playfield' : 'Snake-Spielfeld');
+    document.querySelectorAll('.audio .row label').forEach((label, index) => {
+      label.textContent = [t('keyFeedback'), t('eat'), t('power'), t('background'), t('keyFeedback'), t('eat'), t('power')][index];
+    });
+    $('resume').textContent = t('resume');
+    $('defaultName').previousSibling.textContent = `${t('defaultName')}`;
+    document.querySelector('.language-setting strong').textContent = t('language');
+    document.querySelector('[data-language="de"]').textContent = t('german');
+    document.querySelector('[data-language="en"]').textContent = t('english');
+    $('multiplayerBtn').textContent = t('multiplayer');
+    const scoreHeading = document.querySelector('.leaderboard h3');
+    scoreHeading.textContent = t('leaderboard');
+    const headers = document.querySelectorAll('.leaderboard th');
+    [t('rank'), t('player'), t('points')].forEach((text, index) => {
+      if (headers[index]) headers[index].textContent = text;
+    });
+    $('testVibration').textContent = t('testVibration');
+    document.querySelectorAll('[data-help-key]').forEach((el) => {
+      el.textContent = t(el.dataset.helpKey);
+    });
+    $('setupTitle').textContent = t('choosePlayers');
+    $('multiplayerDialog').querySelector('label').firstChild.nodeValue = `${t('playerCount')} `;
+    $('cancelMultiplayer').textContent = t('close');
+    $('beginMultiplayer').textContent = t('play');
+    $('scoreDialogTitle').textContent = t('leaderboard');
+    $('scoreDialog').querySelector('label').firstChild.nodeValue = `${t('player')} `;
+    $('saveScore').textContent = t('save');
+    updateVibrationStatus();
+    renderScores();
+    translateGameStatus();
+  }
+
+  const gameText = {
+    'BEREIT?': 'ready',
+    'START drücken': 'startPrompt',
+    PAUSE: 'pause',
+    'Menü geöffnet': 'menuOpened',
+    'GAME OVER': 'gameOver',
+    'GEWONNEN!': 'won',
+    'ARENA-FEHLER': 'arenaError',
+    'Kein Startpunkt': 'noStart',
+    '⚡ Fähigkeit einsetzen': 'ability',
+  };
+  const abilityNames = {
+    'Schild': 'Shield',
+    'Ghost': 'Ghost',
+    'Magnet': 'Magnet',
+    'Shrink': 'Shrink',
+    'Zeitlupe': 'Slow motion',
+    'Feueratem': 'Fire breath',
+    'Mini-Snake': 'Mini snake',
+  };
+  function translateGameStatus() {
+    const headline = $('headline');
+    const detail = $('detail');
+    if (gameText[headline.textContent] && headline.textContent !== t(gameText[headline.textContent])) {
+      headline.textContent = t(gameText[headline.textContent]);
+    }
+    if (gameText[detail.textContent] && detail.textContent !== t(gameText[detail.textContent])) {
+      detail.textContent = t(gameText[detail.textContent]);
+    }
+    if (language === 'en') {
+      const useButton = $('use');
+      for (const [german, english] of Object.entries(abilityNames)) {
+        useButton.textContent = useButton.textContent.replace(german, english);
+      }
+    }
+  }
+
+  function updateNameFields() {
+    const count = Number($('playerCount').value);
+    const fields = $('playerNameFields');
+    fields.replaceChildren();
+    const defaultName = $('defaultName').value.trim() || t('unsupportedName');
+    for (let index = 0; index < count; index += 1) {
+      const label = document.createElement('label');
+      label.textContent = `${t('playerName')} ${index + 1}`;
+      const input = document.createElement('input');
+      input.maxLength = 18;
+      input.autocomplete = 'nickname';
+      input.value = index === 0 ? defaultName : `${defaultName} ${index + 1}`;
+      input.dataset.playerName = String(index);
+      label.append(input);
+      fields.append(label);
+    }
+  }
+
+  function launchExistingGame() {
+    const button = $('start');
+    button.dataset.skipMultiplayerCapture = 'true';
+    button.click();
+    delete button.dataset.skipMultiplayerCapture;
+  }
+
+  function currentName() {
+    return multiplayerActive
+      ? multiplayerPlayers[playerIndex]
+      : $('defaultName').value.trim() || t('unsupportedName');
+  }
+
+  function onGameEnded() {
+    const headline = $('headline').textContent;
+    if (!runOpen || !['GAME OVER', 'GEWONNEN!', 'YOU WON!'].includes(headline)) return;
+    const signature = `${headline}:${playerIndex}:${multiplayerActive}`;
+    if (signature === lastRecordedRun) return;
+    lastRecordedRun = signature;
+    runOpen = false;
+    const points = Number($('score').textContent) || 0;
+    pendingScore = { score: points, defaultName: currentName() };
+    $('scoreDialogPoints').textContent = `${t('points')}: ${points}`;
+    $('scoreName').value = pendingScore.defaultName;
+    $('scoreDialog').hidden = false;
+  }
+
+  function commitPendingScore() {
+    if (!pendingScore) return;
+    const { score } = pendingScore;
+    const name = $('scoreName').value.trim() || pendingScore.defaultName || t('unsupportedName');
+    pendingScore = null;
+    $('scoreDialog').hidden = true;
+    saveScore(name, score);
+    if (!multiplayerActive) return;
+
+    multiplayerScores.push({ name, score });
+    if (playerIndex + 1 < multiplayerPlayers.length) {
+      playerIndex += 1;
+      awaitingNextPlayer = true;
+      $('detail').textContent = `${t('points')}: ${score} · ${t('nextPlayer')}: ${multiplayerPlayers[playerIndex]} · ${t('nextPrompt')}`;
+    } else {
+      multiplayerActive = false;
+      awaitingNextPlayer = false;
+      $('detail').textContent = `${t('results')}: ${multiplayerScores.map((result) => `${result.name}: ${result.score}`).join(' · ')} · ${t('nextPrompt')}`;
+    }
+  }
+
+  function addStyles() {
+    const style = document.createElement('style');
+    style.textContent = `
+      .pad { grid-template-rows: repeat(3, 73px); }
+      .pad .up { grid-row: 1; }
+      .pad .left, .pad .right { grid-row: 2; }
+      .pad .down { grid-row: 3; }
+      .screen:before { content: none !important; display: none !important; }
+      #menu {
+        position: fixed; z-index: 20; top: 50%; left: 50%; transform: translate(-50%, -50%);
+        width: min(440px, calc(100vw - 28px)); max-height: 86vh; overflow-y: auto;
+        margin: 0; box-shadow: 0 18px 60px #000b;
+      }
+      body:has(#menu:not([hidden]))::before {
+        content: ''; position: fixed; inset: 0; z-index: 19; background: #061316c9;
+        backdrop-filter: blur(3px);
+      }
+      .setting-help { display: block; color: #c6dbd5; font-size: 12px; line-height: 1.4; margin: -5px 0 11px; }
+      .extra-setting, .leaderboard { display: block; margin: 12px 0; }
+      .extra-setting input, #playerNameFields input, #scoreName {
+        display: block; width: 100%; margin-top: 6px; padding: 10px; border: 1px solid #a9c2bd;
+        border-radius: 9px; background: #355761; color: #fff;
+      }
+      .language-buttons, .dialog-actions { display: flex; gap: 8px; margin-top: 8px; }
+      .language-buttons button, .extra-button, .dialog-actions button {
+        border: 1px solid #a9c2bd; border-radius: 9px; padding: 9px 12px;
+        background: #355761; color: #fff; font-weight: 700;
+      }
+      .language-buttons button { flex: 1; }
+      .language-buttons button[aria-pressed="true"] { background: #b6f8da; color: #143c34; }
+      .vibration-status { font-size: 12px; line-height: 1.4; }
+      .vibration-status:empty { display: none; }
+      .leaderboard h3 { margin: 0 0 8px; }
+      .leaderboard-table-wrap { max-height: 185px; overflow: auto; border-radius: 8px; }
+      .leaderboard table { width: 100%; border-collapse: collapse; background: #172e36; }
+      .leaderboard th, .leaderboard td { padding: 7px; text-align: left; border-bottom: 1px solid #547074; }
+      .leaderboard th:last-child, .leaderboard td:last-child { text-align: right; }
+      .setup-backdrop { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; padding: 14px; background: #061316d9; }
+      .setup-backdrop[hidden] { display: none; }
+      .setup-dialog { width: min(420px, 100%); max-height: 90vh; overflow: auto; padding: 20px; border: 2px solid #9db8b5; border-radius: 18px; background: #233f47; box-shadow: 0 18px 60px #000b; }
+      .setup-dialog h2 { margin-top: 0; }
+      .setup-dialog label { display: block; margin: 10px 0; }
+      .setup-dialog select { display: block; width: 100%; padding: 9px; margin-top: 5px; background: #355761; color: white; border-radius: 8px; }
+      .dialog-actions { justify-content: flex-end; }
+      .dialog-actions button:last-child { background: #b6f8da; color: #143c34; }
+      @media (max-height: 730px) { .pad { grid-template-rows: repeat(3, 61px); } }
+    `;
+    document.head.append(style);
+  }
+
+  addStyles();
+  addDescriptionAndSettings();
+  $('defaultName').value = storage.get('snakeXDefaultName', 'Spieler');
+  const savedTheme = storage.get('snakeXTheme', '');
+  if ([...$('theme').options].some((option) => option.value === savedTheme)) $('theme').value = savedTheme;
+  app.classList.toggle('modern', $('theme').value !== 'retro');
+  $('defaultName').addEventListener('input', () => storage.set('snakeXDefaultName', $('defaultName').value));
+
+  document.querySelectorAll('[data-language]').forEach((button) => {
+    button.addEventListener('click', () => {
+      language = button.dataset.language;
+      storage.set('snakeXLanguage', language);
+      document.querySelectorAll('[data-language]').forEach((choice) => {
+        choice.setAttribute('aria-pressed', String(choice.dataset.language === language));
+      });
+      updateLanguage();
+      updateNameFields();
+    });
+  });
+  $('theme').addEventListener('change', () => {
+    storage.set('snakeXTheme', $('theme').value);
+    app.classList.toggle('modern', $('theme').value !== 'retro');
+  });
+  $('playerCount').addEventListener('change', updateNameFields);
+  $('multiplayerBtn').addEventListener('click', () => {
+    updateNameFields();
+    $('multiplayerDialog').hidden = false;
+  });
+  $('cancelMultiplayer').addEventListener('click', () => { $('multiplayerDialog').hidden = true; });
+  $('beginMultiplayer').addEventListener('click', () => {
+    multiplayerPlayers = [...$('playerNameFields').querySelectorAll('input')].map((input) => input.value.trim() || t('unsupportedName'));
+    playerIndex = 0;
+    multiplayerActive = true;
+    multiplayerScores = [];
+    awaitingNextPlayer = false;
+    runOpen = true;
+    lastRecordedRun = '';
+    $('multiplayerDialog').hidden = true;
+    menu.hidden = true;
+    launchExistingGame();
+  });
+
+  $('start').addEventListener('click', (event) => {
+    if ($('start').dataset.skipMultiplayerCapture === 'true') return;
+    if (pendingScore) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      return;
+    }
+    if (awaitingNextPlayer) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      awaitingNextPlayer = false;
+      runOpen = true;
+      lastRecordedRun = '';
+      launchExistingGame();
+      return;
+    }
+    if (!multiplayerActive || !runOpen) {
+      runOpen = true;
+      lastRecordedRun = '';
+    }
+  }, true);
+
+  const observer = new MutationObserver(() => {
+    const headline = $('headline').textContent;
+    let detail = $('detail').textContent;
+    const signature = `${headline}:${detail}`;
+    if (signature !== lastObservedEnd) {
+      lastObservedEnd = signature;
+      requestAnimationFrame(onGameEnded);
+    }
+    if (gameText[headline] && headline !== t(gameText[headline])) $('headline').textContent = t(gameText[headline]);
+    if (language === 'en') {
+      detail = detail.replace('Punkte:', 'Points:').replace('START für Neustart', 'Press START to restart');
+      if (detail !== $('detail').textContent) $('detail').textContent = detail;
+    }
+    if (gameText[detail] && detail !== t(gameText[detail])) $('detail').textContent = t(gameText[detail]);
+  });
+  observer.observe($('overlay'), { attributes: true, childList: true, subtree: true });
+  const abilityObserver = new MutationObserver(translateGameStatus);
+  abilityObserver.observe($('use'), { childList: true, characterData: true, subtree: true });
+
+  $('testVibration').addEventListener('click', () => {
+    if (!supportedVibration) return;
+    const success = navigator.vibrate([60, 40, 60]);
+    $('vibrationStatus').textContent = success ? t('vibrationSupported') : t('vibrationUnsupported');
+  });
+  $('saveScore').addEventListener('click', commitPendingScore);
+  $('scoreName').addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') commitPendingScore();
+  });
+  $('menuBtn').addEventListener('click', () => { menu.setAttribute('role', 'dialog'); menu.setAttribute('aria-modal', 'true'); });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !$('multiplayerDialog').hidden) $('multiplayerDialog').hidden = true;
+  });
+
+  updateLanguage();
+  updateNameFields();
+  document.querySelectorAll('[data-language]').forEach((button) => {
+    button.setAttribute('aria-pressed', String(button.dataset.language === language));
+  });
+  renderScores();
+})();
+
+const onlineScript = document.createElement('script');
+onlineScript.src = new URL('./online-multiplayer.js', location.href);
+document.head.append(onlineScript);
