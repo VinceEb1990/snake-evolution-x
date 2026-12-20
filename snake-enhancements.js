@@ -55,9 +55,13 @@
       background: 'Hintergrundmusik',
       vibration: '📳 Vibration',
       vibOn: 'Vibration einschalten',
-      vibrationUnsupported: 'Vibration wird von diesem Browser/Gerät nicht unterstützt.',
+      vibrationUnsupported: 'iPhone und iOS-Safari unterstützen Vibration in Web-Apps nicht. Auf anderen Geräten hängt sie vom Browser ab.',
       vibrationSupported: 'Vibration verfügbar. Tippe auf „Testen“, um sie zu prüfen.',
       testVibration: '📳 Testen',
+      closeMenu: 'Menü schließen',
+      localMultiplayer: '👥 Lokaler Multiplayer & Highscores',
+      abilityUse: 'Fähigkeit aktivieren',
+      abilityDiscard: 'Fähigkeit löschen',
       resume: '▶ Weiter (3 Sekunden)',
       defaultName: 'Standardname',
       leaderboard: '🏆 Top 10 Highscores',
@@ -138,9 +142,13 @@
       background: 'Background music',
       vibration: '📳 Vibration',
       vibOn: 'Enable vibration',
-      vibrationUnsupported: 'Vibration is not supported by this browser/device.',
+      vibrationUnsupported: 'iPhone and iOS Safari do not support vibration in web apps. Other devices depend on browser support.',
       vibrationSupported: 'Vibration available. Tap “Test” to check it.',
       testVibration: '📳 Test',
+      closeMenu: 'Close menu',
+      localMultiplayer: '👥 Local multiplayer & high scores',
+      abilityUse: 'Activate ability',
+      abilityDiscard: 'Discard ability',
       resume: '▶ Resume (3 seconds)',
       defaultName: 'Default name',
       leaderboard: '🏆 Top 10 High Scores',
@@ -216,6 +224,23 @@
   }
 
   function addDescriptionAndSettings() {
+    const heading = menu.querySelector('h2');
+    const content = document.createElement('div');
+    content.id = 'menuContent';
+    content.className = 'menu-content';
+    for (const child of [...menu.children]) {
+      if (child !== heading && child !== $('resume')) content.append(child);
+    }
+    menu.insertBefore(content, $('resume'));
+
+    const closeButton = document.createElement('button');
+    closeButton.id = 'closeSettings';
+    closeButton.type = 'button';
+    closeButton.className = 'menu-close';
+    closeButton.setAttribute('aria-label', t('closeMenu'));
+    closeButton.textContent = '×';
+    heading.append(closeButton);
+
     const selectHelp = [
       ['mode', 'helpMode'],
       ['speed', 'helpSpeed'],
@@ -230,50 +255,61 @@
     const identity = document.createElement('label');
     identity.className = 'extra-setting';
     identity.innerHTML = `${t('defaultName')}<input id="defaultName" maxlength="18" autocomplete="nickname">`;
-    menu.insertBefore(identity, $('resume'));
+    content.append(identity);
     helpAfter(identity, 'helpName');
 
     const languageBox = document.createElement('div');
     languageBox.className = 'extra-setting language-setting';
     languageBox.innerHTML = `<strong>${t('language')}</strong><div class="language-buttons"><button type="button" data-language="de">${t('german')}</button><button type="button" data-language="en">${t('english')}</button></div>`;
-    menu.insertBefore(languageBox, $('resume'));
+    content.append(languageBox);
     helpAfter(languageBox, 'helpLanguage');
+
+    const multiplayerAccordion = document.createElement('details');
+    multiplayerAccordion.className = 'multiplayer-accordion accordion';
+    const multiplayerHeading = document.createElement('summary');
+    multiplayerHeading.textContent = t('localMultiplayer');
+    const multiplayerContent = document.createElement('div');
+    multiplayerContent.id = 'multiplayerContent';
+    multiplayerContent.className = 'accordion-content';
+    multiplayerAccordion.append(multiplayerHeading, multiplayerContent);
+    content.append(multiplayerAccordion);
 
     const multiplayer = document.createElement('button');
     multiplayer.id = 'multiplayerBtn';
     multiplayer.type = 'button';
     multiplayer.className = 'extra-button';
     multiplayer.textContent = t('multiplayer');
-    menu.insertBefore(multiplayer, $('resume'));
+    multiplayerContent.append(multiplayer);
     helpAfter(multiplayer, 'helpMultiplayer');
 
     const leaderboard = document.createElement('section');
     leaderboard.className = 'leaderboard';
     leaderboard.innerHTML = `<h3>${t('leaderboard')}</h3><div class="leaderboard-table-wrap"><table><thead><tr><th>${t('rank')}</th><th>${t('player')}</th><th>${t('points')}</th></tr></thead><tbody id="highscoreRows"></tbody></table></div>`;
-    menu.insertBefore(leaderboard, $('resume'));
+    multiplayerContent.append(leaderboard);
     helpAfter(leaderboard, 'helpScores');
 
-    const soundSection = $('soundOn').closest('.audio');
-    const vibrationSection = $('vibOn').closest('.audio');
-    helpAfter(soundSection, 'helpSound');
+    const soundSection = makeAccordion($('soundOn').closest('.audio'), 'musicAccordion', t('audio'));
+    const vibrationSection = makeAccordion($('vibOn').closest('.audio'), 'vibrationAccordion', t('vibration'));
+    content.append(soundSection, vibrationSection);
+    soundSection.querySelector('.accordion-content').append(createHelp('helpSound'));
+    vibrationSection.querySelector('.accordion-content').append(createHelp('helpVibration'));
     const vibInfo = document.createElement('p');
     vibInfo.className = 'vibration-status';
     vibInfo.id = 'vibrationStatus';
-    vibrationSection.append(vibInfo);
+    vibrationSection.querySelector('.accordion-content').append(vibInfo);
     const testButton = document.createElement('button');
     testButton.type = 'button';
     testButton.id = 'testVibration';
     testButton.className = 'extra-button';
     testButton.textContent = t('testVibration');
-    vibrationSection.append(testButton);
-    helpAfter(vibrationSection, 'helpVibration');
+    vibrationSection.querySelector('.accordion-content').append(testButton);
     const soundHelpKeys = ['helpSoundKey', 'helpSoundEat', 'helpSoundPower', 'helpSoundBg'];
     soundSection.querySelectorAll('.row').forEach((row, index) => {
-      helpAfter(row, soundHelpKeys[index]);
+      row.after(createHelp(soundHelpKeys[index]));
     });
     const vibrationHelpKeys = ['helpVibKey', 'helpVibEat', 'helpVibPower'];
     vibrationSection.querySelectorAll('.row').forEach((row, index) => {
-      helpAfter(row, vibrationHelpKeys[index]);
+      row.after(createHelp(vibrationHelpKeys[index]));
     });
 
     const dialog = document.createElement('div');
@@ -289,6 +325,40 @@
     scoreDialog.hidden = true;
     scoreDialog.innerHTML = `<section class="setup-dialog" role="dialog" aria-modal="true" aria-labelledby="scoreDialogTitle"><h2 id="scoreDialogTitle">${t('leaderboard')}</h2><p id="scoreDialogPoints"></p><label>${t('player')}<input id="scoreName" maxlength="18" autocomplete="nickname"></label><div class="dialog-actions"><button type="button" id="saveScore">${t('save')}</button></div></section>`;
     document.body.append(scoreDialog);
+
+    document.querySelector('.pad').append($('abilities'));
+  }
+
+  function createHelp(key) {
+    const help = document.createElement('small');
+    help.className = 'setting-help';
+    help.dataset.helpKey = key;
+    help.textContent = t(key);
+    return help;
+  }
+
+  function makeAccordion(section, id, label) {
+    const summary = document.createElement('summary');
+    summary.className = 'audio-toggle';
+    summary.id = id;
+    const oldToggle = section.querySelector('.toggle');
+    const title = oldToggle.querySelector('h3');
+    summary.append(title);
+    const checkbox = oldToggle.querySelector('input[type="checkbox"]');
+    summary.append(checkbox);
+    const body = document.createElement('div');
+    body.className = 'accordion-content';
+    for (const child of [...section.children]) {
+      if (child !== oldToggle) body.append(child);
+    }
+    const accordion = document.createElement('details');
+    accordion.id = `${id}Details`;
+    accordion.className = `${section.className} accordion`;
+    accordion.append(summary, body);
+    section.replaceWith(accordion);
+    if (title) title.textContent = label;
+    if (checkbox) checkbox.addEventListener('click', (event) => event.stopPropagation());
+    return accordion;
   }
 
   function scores() {
@@ -333,6 +403,8 @@
     const status = $('vibrationStatus');
     if (!status) return;
     status.textContent = supportedVibration ? t('vibrationSupported') : t('vibrationUnsupported');
+    $('vibOn').disabled = !supportedVibration;
+    ['vibKey', 'vibEat', 'vibPower'].forEach((id) => { $(id).disabled = !supportedVibration; });
     $('testVibration').disabled = !supportedVibration;
   }
 
@@ -340,7 +412,8 @@
     document.documentElement.lang = language;
     $('start').textContent = t('start');
     $('menuBtn').textContent = t('menu');
-    $('menu').querySelector('h2').textContent = t('settings');
+    menu.querySelector('h2').firstChild.nodeValue = `${t('settings')} `;
+    document.querySelector('.multiplayer-accordion > summary').textContent = t('localMultiplayer');
 
     const hud = document.querySelectorAll('.hud div');
     [t('score'), t('best'), t('speed')].forEach((value, index) => {
@@ -381,6 +454,9 @@
       label.textContent = [t('keyFeedback'), t('eat'), t('power'), t('background'), t('keyFeedback'), t('eat'), t('power')][index];
     });
     $('resume').textContent = t('resume');
+    $('closeSettings').setAttribute('aria-label', t('closeMenu'));
+    $('use').setAttribute('aria-label', t('abilityUse'));
+    $('discard').setAttribute('aria-label', t('abilityDiscard'));
     $('defaultName').previousSibling.textContent = `${t('defaultName')}`;
     document.querySelector('.language-setting strong').textContent = t('language');
     document.querySelector('[data-language="de"]').textContent = t('german');
@@ -518,18 +594,69 @@
       .pad .up { grid-row: 1; }
       .pad .left, .pad .right { grid-row: 2; }
       .pad .down { grid-row: 3; }
+      .pad {
+        grid-template-columns: repeat(3, minmax(0, 68px));
+        grid-template-rows: repeat(3, 52px);
+        gap: 4px;
+        margin: 8px auto;
+      }
+      .pad button { width: 100%; height: 52px; border-radius: 14px; font-size: 27px; }
+      .pad .up { grid-column: 2; grid-row: 1; }
+      .pad .left { grid-column: 1; grid-row: 2; }
+      .pad .right { grid-column: 3; grid-row: 2; }
+      .pad .down { grid-column: 2; grid-row: 3; }
+      .pad .abilities:not([hidden]) { display: contents; }
+      .pad #use, .pad #discard {
+        grid-column: 2;
+        grid-row: 2;
+        width: 32px;
+        height: 38px;
+        min-height: 38px;
+        padding: 0;
+        border: 1px solid #d5e4d7;
+        border-radius: 9px;
+        font-size: 0;
+        line-height: 1;
+      }
+      .pad #use { justify-self: start; margin-left: 1px; }
+      .pad #discard { justify-self: end; margin-right: 1px; }
+      .pad #use::before { content: '⚡'; font-size: 20px; }
+      .pad #discard::before { content: '×'; font-size: 23px; }
       .screen:before { content: none !important; display: none !important; }
       #menu {
         position: fixed; z-index: 20; top: 50%; left: 50%; transform: translate(-50%, -50%);
-        width: min(440px, calc(100vw - 28px)); max-height: 86vh; overflow-y: auto;
-        margin: 0; box-shadow: 0 18px 60px #000b;
+        display:flex; flex-direction:column;
+        width: min(440px, calc(100vw - 28px)); height:min(90dvh, 760px); max-height:90dvh;
+        overflow:hidden; margin:0; box-shadow:0 18px 60px #000b;
       }
+      #menu[hidden] { display:none; }
+      #menu h2 { display:flex; align-items:center; justify-content:space-between; gap:10px; flex:none; margin:0 0 8px; padding:3px 0 9px; background:#233f47; }
+      #menuContent { flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:0 3px; }
+      #resume { position:sticky; bottom:0; z-index:2; flex:none; margin-top:8px; box-shadow:0 -8px 14px #233f47; }
+      .menu-close { width:38px; height:38px; flex:none; padding:0; border:1px solid #a9c2bd; border-radius:10px; background:#355761; color:#fff; font-size:28px; line-height:1; }
       body:has(#menu:not([hidden]))::before {
         content: ''; position: fixed; inset: 0; z-index: 19; background: #061316c9;
         backdrop-filter: blur(3px);
       }
       .setting-help { display: block; color: #c6dbd5; font-size: 12px; line-height: 1.4; margin: -5px 0 11px; }
       .extra-setting, .leaderboard { display: block; margin: 12px 0; }
+      .accordion { margin:8px 0; border:1px solid #8da7a4; border-radius:12px; overflow:hidden; }
+      .audio.accordion, .multiplayer-accordion { padding:0; }
+      .accordion > summary { display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:48px; padding:10px 12px; cursor:pointer; font-weight:800; list-style:none; background:#172e36; }
+      .accordion > summary::-webkit-details-marker { display:none; }
+      .accordion > summary::after { content:'＋'; flex:none; font-size:18px; }
+      .accordion[open] > summary::after { content:'−'; }
+      .accordion > summary h3 { margin:0; font-size:15px; }
+      .accordion > summary input[type=checkbox] { width:22px; height:22px; margin:0; accent-color:#8ee8c4; }
+      .accordion-content { padding:10px; }
+      .accordion-content .setting-help { margin-top:-6px; }
+      .audio.accordion .row { margin:8px 0; }
+      #multiplayerBtn, #onlineMultiplayerBtn {
+        display:block; width:100%; min-height:44px; margin:6px 0;
+        padding:10px 12px; text-align:center; white-space:normal;
+        line-height:1.25; overflow-wrap:anywhere; box-sizing:border-box;
+      }
+      #multiplayerContent > .setting-help { text-align:center; }
       .extra-setting input, #playerNameFields input, #scoreName {
         display: block; width: 100%; margin-top: 6px; padding: 10px; border: 1px solid #a9c2bd;
         border-radius: 9px; background: #355761; color: #fff;
@@ -556,7 +683,11 @@
       .setup-dialog select { display: block; width: 100%; padding: 9px; margin-top: 5px; background: #355761; color: white; border-radius: 8px; }
       .dialog-actions { justify-content: flex-end; }
       .dialog-actions button:last-child { background: #b6f8da; color: #143c34; }
-      @media (max-height: 730px) { .pad { grid-template-rows: repeat(3, 61px); } }
+      @media (max-height: 730px) {
+        .pad { grid-template-rows: repeat(3, 46px); }
+        .pad button { height:46px; }
+        .pad #use, .pad #discard { height:34px; min-height:34px; }
+      }
     `;
     document.head.append(style);
   }
@@ -568,6 +699,15 @@
   if ([...$('theme').options].some((option) => option.value === savedTheme)) $('theme').value = savedTheme;
   app.classList.toggle('modern', $('theme').value !== 'retro');
   $('defaultName').addEventListener('input', () => storage.set('snakeXDefaultName', $('defaultName').value));
+  $('closeSettings').addEventListener('click', () => {
+    $('menuBtn').click();
+    requestAnimationFrame(() => {
+      if (['PAUSE', 'PAUSED'].includes($('headline').textContent)) {
+        $('headline').textContent = t('ready');
+        $('detail').textContent = t('startPrompt');
+      }
+    });
+  });
 
   document.querySelectorAll('[data-language]').forEach((button) => {
     button.addEventListener('click', () => {
@@ -648,6 +788,11 @@
     if (!supportedVibration) return;
     const success = navigator.vibrate([60, 40, 60]);
     $('vibrationStatus').textContent = success ? t('vibrationSupported') : t('vibrationUnsupported');
+    if (!success) {
+      $('vibOn').disabled = true;
+      ['vibKey', 'vibEat', 'vibPower'].forEach((id) => { $(id).disabled = true; });
+      $('testVibration').disabled = true;
+    }
   });
   $('saveScore').addEventListener('click', commitPendingScore);
   $('scoreName').addEventListener('keydown', (event) => {

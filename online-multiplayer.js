@@ -6,6 +6,7 @@
   const app = $('app');
   const canvas = $('game');
   const context = canvas.getContext('2d');
+  const defaultServerUrl = 'https://snake-evolution-x-multiplayer.vincent-ebersberger.workers.dev';
   const translations = {
     de: {
       button: '🌐 Online-Multiplayer',
@@ -101,7 +102,7 @@
     onlineButton.type = 'button';
     onlineButton.className = 'extra-button';
     onlineButton.textContent = t('button');
-    menu.insertBefore(onlineButton, $('multiplayerBtn'));
+    $('multiplayerContent').prepend(onlineButton);
     const help = document.createElement('small');
     help.className = 'setting-help';
     help.textContent = t('help');
@@ -117,7 +118,7 @@
     dialog.id = 'onlineDialog';
     dialog.className = 'setup-backdrop';
     dialog.hidden = true;
-    dialog.innerHTML = `<section class="setup-dialog" role="dialog" aria-modal="true" aria-labelledby="onlineTitle"><h2 id="onlineTitle"></h2><p id="onlineInstructions"></p><label id="serverLabel"></label><input id="onlineServer" type="url" autocomplete="url" placeholder="https://snake-evolution-x-multiplayer.<subdomain>.workers.dev"><label id="nameLabel"></label><input id="onlineName" maxlength="18" autocomplete="nickname"><label id="roomLabel"></label><input id="onlineRoom" maxlength="8" autocapitalize="characters" autocomplete="off"><p id="onlineError" role="status"></p><div class="dialog-actions"><button type="button" id="closeOnline"></button><button type="button" id="joinOnline"></button><button type="button" id="createOnline"></button></div></section>`;
+    dialog.innerHTML = `<section class="setup-dialog" role="dialog" aria-modal="true" aria-labelledby="onlineTitle"><h2 id="onlineTitle"></h2><p id="onlineInstructions"></p><label id="serverLabel"></label><input id="onlineServer" type="url" autocomplete="url"><label id="nameLabel"></label><input id="onlineName" maxlength="18" autocomplete="nickname"><label id="roomLabel"></label><input id="onlineRoom" maxlength="8" autocapitalize="characters" autocomplete="off"><p id="onlineError" role="status"></p><div class="dialog-actions"><button type="button" id="closeOnline"></button><button type="button" id="joinOnline"></button><button type="button" id="createOnline"></button></div></section>`;
     document.body.append(dialog);
     addStyles();
     updateLanguage();
@@ -418,7 +419,7 @@
 
   addUI();
   $('onlineMultiplayerBtn')?.addEventListener('click', () => {
-    $('onlineServer').value = setting('snakeXOnlineServer');
+    $('onlineServer').value = setting('snakeXOnlineServer', defaultServerUrl);
     $('onlineName').value = setting('snakeXDefaultName', 'Spieler');
     $('onlineRoom').value = '';
     showError('');
@@ -476,7 +477,7 @@
     event.stopImmediatePropagation();
     $('menu').hidden = false;
     $('onlineDialog').hidden = false;
-    $('onlineServer').value = setting('snakeXOnlineServer');
+    $('onlineServer').value = setting('snakeXOnlineServer', defaultServerUrl);
     $('onlineName').value = setting('snakeXDefaultName', 'Spieler');
     $('onlineRoom').value = roomCode;
   }, true);
