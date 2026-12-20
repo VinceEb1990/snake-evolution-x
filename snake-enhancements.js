@@ -518,7 +518,12 @@
       for (const [german, english] of Object.entries(abilityNames)) {
         useButton.textContent = useButton.textContent.replace(german, english);
       }
+      useButton.textContent = useButton.textContent
+        .replace('Fähigkeit einsetzen', 'Use ability')
+        .replace('einsetzen', 'use')
+        .replace('AKTIV', 'ACTIVE');
     }
+    $('use').setAttribute('aria-label', $('use').textContent.trim());
   }
 
   function updateNameFields() {
@@ -590,38 +595,36 @@
   function addStyles() {
     const style = document.createElement('style');
     style.textContent = `
-      .pad { grid-template-rows: repeat(3, 73px); }
-      .pad .up { grid-row: 1; }
-      .pad .left, .pad .right { grid-row: 2; }
-      .pad .down { grid-row: 3; }
       .pad {
-        grid-template-columns: repeat(3, minmax(0, 68px));
-        grid-template-rows: repeat(3, 52px);
-        gap: 4px;
+        width: min(100%, 300px);
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        grid-template-rows: 48px 48px;
+        gap: 0 6px;
         margin: 8px auto;
       }
-      .pad button { width: 100%; height: 52px; border-radius: 14px; font-size: 27px; }
+      .pad button { width: 100%; height: 48px; border-radius: 14px; font-size: 30px; }
       .pad .up { grid-column: 2; grid-row: 1; }
-      .pad .left { grid-column: 1; grid-row: 2; }
-      .pad .right { grid-column: 3; grid-row: 2; }
-      .pad .down { grid-column: 2; grid-row: 3; }
+      .pad .down { grid-column: 2; grid-row: 2; }
+      .pad .left { grid-column: 1; grid-row: 1 / span 2; align-self: center; height: 44px; z-index: 1; }
+      .pad .right { grid-column: 3; grid-row: 1 / span 2; align-self: center; height: 44px; z-index: 1; }
       .pad .abilities:not([hidden]) { display: contents; }
       .pad #use, .pad #discard {
-        grid-column: 2;
-        grid-row: 2;
-        width: 32px;
-        height: 38px;
-        min-height: 38px;
-        padding: 0;
+        grid-row: 1;
+        width: 100%;
+        height: 24px;
+        min-height: 24px;
+        padding: 1px 3px;
         border: 1px solid #d5e4d7;
-        border-radius: 9px;
-        font-size: 0;
-        line-height: 1;
+        border-radius: 8px;
+        font-size: 10px;
+        line-height: 1.05;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        z-index: 2;
       }
-      .pad #use { justify-self: start; margin-left: 1px; }
-      .pad #discard { justify-self: end; margin-right: 1px; }
-      .pad #use::before { content: '⚡'; font-size: 20px; }
-      .pad #discard::before { content: '×'; font-size: 23px; }
+      .pad #use { grid-column: 1; grid-row: 1; justify-self: stretch; }
+      .pad #discard { grid-column: 3; grid-row: 1; justify-self: stretch; }
+      .pad #use::before, .pad #discard::before { content: none; }
       .screen:before { content: none !important; display: none !important; }
       #menu {
         position: fixed; z-index: 20; top: 50%; left: 50%; transform: translate(-50%, -50%);
@@ -684,9 +687,10 @@
       .dialog-actions { justify-content: flex-end; }
       .dialog-actions button:last-child { background: #b6f8da; color: #143c34; }
       @media (max-height: 730px) {
-        .pad { grid-template-rows: repeat(3, 46px); }
-        .pad button { height:46px; }
-        .pad #use, .pad #discard { height:34px; min-height:34px; }
+        .pad { grid-template-rows: 44px 44px; }
+        .pad button { height:44px; }
+        .pad .left, .pad .right { height:40px; }
+        .pad #use, .pad #discard { height:22px; min-height:22px; font-size:9px; }
       }
     `;
     document.head.append(style);
