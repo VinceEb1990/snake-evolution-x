@@ -46,7 +46,7 @@
       modern: 'Future',
       jungle: 'Jungle',
       lava: 'Lava',
-      walk: 'Wanderlust · Real World',
+      walk: 'Wanderlust · Stadtleben',
       audio: '🎵 Musik & Sounds',
       soundOn: 'Musik einschalten',
       keyFeedback: 'Tastenfeedback',
@@ -81,7 +81,7 @@
       helpMode: 'Wähle, ob du mit Spezialfähigkeiten oder klassisch spielen möchtest.',
       helpSpeed: 'Lege fest, wie schnell die Schlange unterwegs ist.',
       helpArena: 'Wähle die Form und Hindernisse des Spielfelds.',
-      helpTheme: 'Wähle das Aussehen des Spiels; die Auswahl wird gespeichert.',
+      helpTheme: 'Wähle das Aussehen des Spiels; Wanderlust zeigt Passanten auf dem Spielfeld.',
       helpName: 'Dieser Name wird standardmäßig für deine Highscores verwendet.',
       helpLanguage: 'Wähle die Sprache der Spieloberfläche.',
       helpMultiplayer: 'Bis zu vier Personen spielen nacheinander und vergleichen ihre Punkte.',
@@ -133,7 +133,7 @@
       modern: 'Future',
       jungle: 'Jungle',
       lava: 'Lava',
-      walk: 'Wanderlust · Real World',
+      walk: 'Wanderlust · City Walk',
       audio: '🎵 Music & sounds',
       soundOn: 'Enable music',
       keyFeedback: 'Button feedback',
@@ -168,7 +168,7 @@
       helpMode: 'Choose whether to play with special abilities or classic rules.',
       helpSpeed: 'Set how fast the snake moves.',
       helpArena: 'Choose the shape and obstacles of the playfield.',
-      helpTheme: 'Choose the game appearance; your selection is saved.',
+      helpTheme: 'Choose the game appearance; Wanderlust adds passers-by to the playfield.',
       helpName: 'This name is used by default for your high scores.',
       helpLanguage: 'Choose the language used in the game.',
       helpMultiplayer: 'Up to four people take turns and compare their scores.',
@@ -515,15 +515,18 @@
     }
     if (language === 'en') {
       const useButton = $('use');
+      let translatedText = useButton.textContent;
       for (const [german, english] of Object.entries(abilityNames)) {
-        useButton.textContent = useButton.textContent.replace(german, english);
+        translatedText = translatedText.replace(german, english);
       }
-      useButton.textContent = useButton.textContent
+      translatedText = translatedText
         .replace('Fähigkeit einsetzen', 'Use ability')
-        .replace('einsetzen', 'use')
+        .replace(/⚡\s*(.+?)\s+einsetzen$/, '⚡ Use $1')
         .replace('AKTIV', 'ACTIVE');
+      if (translatedText !== useButton.textContent) useButton.textContent = translatedText;
     }
-    $('use').setAttribute('aria-label', $('use').textContent.trim());
+    const useLabel = $('use').textContent.trim();
+    if ($('use').getAttribute('aria-label') !== useLabel) $('use').setAttribute('aria-label', useLabel);
   }
 
   function updateNameFields() {
@@ -595,6 +598,8 @@
   function addStyles() {
     const style = document.createElement('style');
     style.textContent = `
+      #walking-scene { position:absolute; inset:0; z-index:1; width:100%; height:100%; pointer-events:none; }
+      .screen #overlay { z-index:2; }
       .pad {
         width: min(100%, 300px);
         grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -696,12 +701,103 @@
     document.head.append(style);
   }
 
+  function addWalkingScene() {
+    const game = $('game');
+    const scene = document.createElement('canvas');
+    const context = scene.getContext('2d');
+    const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const pedestrians = [
+      { direction: 1, speed: 24, offset: 0, y: 76, phase: 0, shirt: '#e7aa65', trousers: '#243c50', skin: '#e8b993' },
+      { direction: 1, speed: 18, offset: 330, y: 102, phase: 2, shirt: '#b5cee5', trousers: '#343347', skin: '#a96f51' },
+      { direction: -1, speed: 27, offset: 190, y: 510, phase: 1, shirt: '#d88772', trousers: '#33443d', skin: '#d69a72' },
+      { direction: -1, speed: 20, offset: 470, y: 542, phase: 3, shirt: '#e6d18b', trousers: '#3e3442', skin: '#edc8a4' },
+    ];
+    let animationFrame = 0;
+    let startedAt = 0;
+
+    scene.id = 'walking-scene';
+    scene.width = game.width;
+    scene.height = game.height;
+    scene.setAttribute('aria-hidden', 'true');
+    game.after(scene);
+
+    function drawPedestrian(person, x, time) {
+      const step = motionPreference.matches ? 0 : Math.sin(time * 7 + person.phase) * 4;
+      context.save();
+      context.translate(x, person.y);
+      if (person.direction < 0) context.scale(-1, 1);
+      context.fillStyle = 'rgba(0,0,0,.24)';
+      context.beginPath();
+      context.ellipse(0, 0, 10, 2.5, 0, 0, Math.PI * 2);
+      context.fill();
+
+      context.fillStyle = person.skin;
+      context.beginPath();
+      context.arc(0, -31, 5, 0, Math.PI * 2);
+      context.fill();
+      context.fillStyle = person.shirt;
+      context.fillRect(-6, -25, 12, 14);
+      context.strokeStyle = person.shirt;
+      context.lineWidth = 3.5;
+      context.lineCap = 'round';
+      context.beginPath();
+      context.moveTo(-5, -22);
+      context.lineTo(-8, -15 + step * 0.35);
+      context.moveTo(5, -22);
+      context.lineTo(8, -15 - step * 0.35);
+      context.stroke();
+      context.strokeStyle = person.trousers;
+      context.lineWidth = 4;
+      context.beginPath();
+      context.moveTo(-2, -13);
+      context.lineTo(-3 - step, -3);
+      context.moveTo(2, -13);
+      context.lineTo(3 + step, -3);
+      context.stroke();
+      context.restore();
+    }
+
+    function render(timestamp) {
+      animationFrame = 0;
+      if (document.hidden || $('theme').value !== 'walk') {
+        scene.hidden = true;
+        return;
+      }
+
+      scene.hidden = false;
+      context.clearRect(0, 0, scene.width, scene.height);
+      const elapsed = motionPreference.matches ? 0 : (timestamp - startedAt) / 1000;
+      pedestrians.forEach((person) => {
+        const progress = (person.offset + elapsed * person.speed) % 700;
+        const x = person.direction > 0 ? progress - 50 : 650 - progress;
+        drawPedestrian(person, x, elapsed);
+      });
+
+      if (!motionPreference.matches) animationFrame = requestAnimationFrame(render);
+    }
+
+    function refresh() {
+      if (animationFrame) cancelAnimationFrame(animationFrame);
+      animationFrame = 0;
+      scene.hidden = $('theme').value !== 'walk' || document.hidden;
+      startedAt = performance.now();
+      if (!scene.hidden) render(startedAt);
+    }
+
+    $('theme').addEventListener('change', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    if (motionPreference.addEventListener) motionPreference.addEventListener('change', refresh);
+    else motionPreference.addListener(refresh);
+    refresh();
+  }
+
   addStyles();
   addDescriptionAndSettings();
   $('defaultName').value = storage.get('snakeXDefaultName', 'Spieler');
   const savedTheme = storage.get('snakeXTheme', '');
   if ([...$('theme').options].some((option) => option.value === savedTheme)) $('theme').value = savedTheme;
   app.classList.toggle('modern', $('theme').value !== 'retro');
+  addWalkingScene();
   $('defaultName').addEventListener('input', () => storage.set('snakeXDefaultName', $('defaultName').value));
   $('closeSettings').addEventListener('click', () => {
     $('menuBtn').click();
