@@ -1,0 +1,32 @@
+name: Copilot Patch Import
+
+on:
+  push:
+    paths:
+      - '.copilot/*.patch'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  import-patch:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Find and apply patch
+        id: patch
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          shopt -s nullglob
+          patches=(.copilot/*.patch)
+
+          if [ "${#patches[@]}" -ne
