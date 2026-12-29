@@ -642,6 +642,7 @@
     const style = document.createElement('style');
     style.textContent = `
       #walking-scene { position:absolute; inset:auto 0 0; z-index:1; width:100%; height:auto; pointer-events:none; }
+      #walking-scene[hidden] { display:none; }
       .screen #overlay { z-index:2; }
       #playerBanner { display:flex; justify-content:center; gap:4px; padding:4px; background:#a8b986; color:#243a28; font:bold 13px monospace; }
       #playerBanner[hidden], .online-active #playerBanner { display:none; }
