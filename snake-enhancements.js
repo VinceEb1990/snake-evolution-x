@@ -709,6 +709,7 @@
         .app h1 { display:none; }
       }
       a.extra-button { display:block; text-align:center; text-decoration:none; }
+      #donateBtn + .setting-help { margin-top:6px; text-align:center; }
       .screen:before { content: none !important; display: none !important; }
       #menu {
         position: fixed; z-index: 20; top: 50%; left: 50%; transform: translate(-50%, -50%);
