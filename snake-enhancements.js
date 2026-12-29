@@ -4,7 +4,7 @@
   const $ = (id) => document.getElementById(id);
   const app = $('app');
   // Paste the payment page (PayPal.me, Ko-fi, ...) here; the button stays hidden while this is empty.
-  const donateUrl = '';
+  const donateUrl = 'https://www.paypal.me/VincentEbersberger';
   const menu = $('menu');
   const supportedVibration = typeof navigator.vibrate === 'function';
   const storage = {
