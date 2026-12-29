@@ -3,6 +3,8 @@
 
   const $ = (id) => document.getElementById(id);
   const app = $('app');
+  // Paste the payment page (PayPal.me, Ko-fi, ...) here; the button stays hidden while this is empty.
+  const donateUrl = 'https://www.paypal.me/VincentEbersberger';
   const menu = $('menu');
   const supportedVibration = typeof navigator.vibrate === 'function';
   const storage = {
@@ -59,7 +61,10 @@
       vibrationSupported: 'Vibration verfügbar. Tippe auf „Testen“, um sie zu prüfen.',
       testVibration: '📳 Testen',
       closeMenu: 'Menü schließen',
-      localMultiplayer: '👥 Lokaler Multiplayer & Highscores',
+      localMultiplayer: '👥 Multiplayer & Highscores',
+      donate: '❤️ Spenden',
+      helpDonate: 'Unterstütze die Weiterentwicklung des Spiels. Öffnet eine externe Seite.',
+      playersLabel: 'Spieler dieser Runde',
       abilityUse: 'Fähigkeit aktivieren',
       abilityDiscard: 'Fähigkeit löschen',
       resume: '▶ Weiter (3 Sekunden)',
@@ -146,7 +151,10 @@
       vibrationSupported: 'Vibration available. Tap “Test” to check it.',
       testVibration: '📳 Test',
       closeMenu: 'Close menu',
-      localMultiplayer: '👥 Local multiplayer & high scores',
+      localMultiplayer: '👥 Multiplayer & high scores',
+      donate: '❤️ Donate',
+      helpDonate: 'Support further development of the game. Opens an external page.',
+      playersLabel: 'Players in this round',
       abilityUse: 'Activate ability',
       abilityDiscard: 'Discard ability',
       resume: '▶ Resume (3 seconds)',
@@ -312,6 +320,23 @@
       row.after(createHelp(vibrationHelpKeys[index]));
     });
 
+    const donate = document.createElement('a');
+    donate.id = 'donateBtn';
+    donate.className = 'extra-button';
+    donate.target = '_blank';
+    donate.rel = 'noopener noreferrer';
+    donate.textContent = t('donate');
+    if (donateUrl) {
+      donate.href = donateUrl;
+      content.append(donate);
+      helpAfter(donate, 'helpDonate');
+    }
+
+    const banner = document.createElement('div');
+    banner.id = 'playerBanner';
+    banner.hidden = true;
+    document.querySelector('.screen').prepend(banner);
+
     const dialog = document.createElement('div');
     dialog.id = 'multiplayerDialog';
     dialog.className = 'setup-backdrop';
@@ -462,6 +487,8 @@
     document.querySelector('[data-language="de"]').textContent = t('german');
     document.querySelector('[data-language="en"]').textContent = t('english');
     $('multiplayerBtn').textContent = t('multiplayer');
+    if ($('donateBtn')) $('donateBtn').textContent = t('donate');
+    $('playerBanner').setAttribute('aria-label', t('playersLabel'));
     const scoreHeading = document.querySelector('.leaderboard h3');
     scoreHeading.textContent = t('leaderboard');
     const headers = document.querySelectorAll('.leaderboard th');
@@ -554,6 +581,20 @@
     delete button.dataset.skipMultiplayerCapture;
   }
 
+  function updatePlayerBanner(visible = true) {
+    const banner = $('playerBanner');
+    banner.hidden = !visible;
+    banner.replaceChildren();
+    if (!visible) return;
+    multiplayerPlayers.forEach((name, index) => {
+      const chip = document.createElement('span');
+      const result = multiplayerScores[index];
+      chip.textContent = result ? `${name}: ${result.score}` : name;
+      if (multiplayerActive && index === playerIndex) chip.setAttribute('aria-current', 'true');
+      banner.append(chip);
+    });
+  }
+
   function currentName() {
     return multiplayerActive
       ? multiplayerPlayers[playerIndex]
@@ -583,6 +624,7 @@
     saveScore(name, score);
     if (!multiplayerActive) return;
 
+    multiplayerPlayers[playerIndex] = name;
     multiplayerScores.push({ name, score });
     if (playerIndex + 1 < multiplayerPlayers.length) {
       playerIndex += 1;
@@ -593,43 +635,81 @@
       awaitingNextPlayer = false;
       $('detail').textContent = `${t('results')}: ${multiplayerScores.map((result) => `${result.name}: ${result.score}`).join(' · ')} · ${t('nextPrompt')}`;
     }
+    updatePlayerBanner();
   }
 
   function addStyles() {
     const style = document.createElement('style');
     style.textContent = `
-      #walking-scene { position:absolute; inset:0; z-index:1; width:100%; height:100%; pointer-events:none; }
+      #walking-scene { position:absolute; inset:auto 0 0; z-index:1; width:100%; height:auto; pointer-events:none; }
       .screen #overlay { z-index:2; }
+      #playerBanner { display:flex; justify-content:center; gap:4px; padding:4px; background:#a8b986; color:#243a28; font:bold 13px monospace; }
+      #playerBanner[hidden], .online-active #playerBanner { display:none; }
+      #playerBanner span { flex:0 1 auto; min-width:0; padding:2px 7px; border-radius:6px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+      #playerBanner [aria-current] { flex-shrink:.3; background:#243a28; color:#e3f0c4; }
+      .modern #playerBanner { background:#101f36; color:#a7ffe1; }
+      .modern #playerBanner [aria-current] { background:#a7ffe1; color:#101f36; }
       .pad {
-        width: min(100%, 300px);
+        width: min(100%, 420px);
         grid-template-columns: repeat(3, minmax(0, 1fr));
-        grid-template-rows: 48px 48px;
-        gap: 0 6px;
+        grid-template-rows: 44px 72px 72px;
+        gap: 6px;
         margin: 8px auto;
       }
-      .pad button { width: 100%; height: 48px; border-radius: 14px; font-size: 30px; }
-      .pad .up { grid-column: 2; grid-row: 1; }
-      .pad .down { grid-column: 2; grid-row: 2; }
-      .pad .left { grid-column: 1; grid-row: 1 / span 2; align-self: center; height: 44px; z-index: 1; }
-      .pad .right { grid-column: 3; grid-row: 1 / span 2; align-self: center; height: 44px; z-index: 1; }
-      .pad .abilities:not([hidden]) { display: contents; }
+      .pad:has(> .abilities[hidden]) { grid-template-rows: 0 72px 72px; }
+      .pad button { width: 100%; height: 100%; min-height: 0; border-radius: 16px; font-size: 44px; line-height: 1; }
+      .pad .up { grid-column: 2; grid-row: 2; }
+      .pad .down { grid-column: 2; grid-row: 3; }
+      .pad .left { grid-column: 1; grid-row: 2 / span 2; }
+      .pad .right { grid-column: 3; grid-row: 2 / span 2; }
+      .pad .abilities { grid-column: 1 / -1; grid-row: 1; gap: 6px; margin: 0; min-height: 0; }
       .pad #use, .pad #discard {
-        grid-row: 1;
-        width: 100%;
-        height: 24px;
-        min-height: 24px;
-        padding: 1px 3px;
+        min-height: 0;
+        padding: 2px 8px;
         border: 1px solid #d5e4d7;
-        border-radius: 8px;
-        font-size: 10px;
-        line-height: 1.05;
-        white-space: normal;
-        overflow-wrap: anywhere;
-        z-index: 2;
+        border-radius: 12px;
+        font-size: 15px;
+        line-height: 1.1;
       }
-      .pad #use { grid-column: 1; grid-row: 1; justify-self: stretch; }
-      .pad #discard { grid-column: 3; grid-row: 1; justify-self: stretch; }
-      .pad #use::before, .pad #discard::before { content: none; }
+      .pad #use { flex: 2 1 0; }
+      .pad #discard { flex: 1 1 0; }
+      /* Desktop: played with the keyboard, so keep the pad small enough to fit below the field. */
+      @media (orientation: landscape) and (pointer: fine) {
+        .pad { grid-template-rows: 30px 44px 44px; }
+        .pad:has(> .abilities[hidden]) { grid-template-rows: 0 44px 44px; }
+        .pad button { font-size: 30px; }
+      }
+      @media (orientation: portrait) {
+        :root { --vh: 1vh; --title: 26px; --safe-y: calc(env(safe-area-inset-top, 0px) + env(safe-area-inset-bottom, 0px)); }
+        @supports (height: 1dvh) { :root { --vh: 1dvh; } }
+        body { display:block; padding:0; }
+        .app {
+          display:flex; flex-direction:column; gap:6px; width:100%; height:calc(100 * var(--vh));
+          padding:calc(6px + env(safe-area-inset-top, 0px)) 8px calc(6px + env(safe-area-inset-bottom, 0px));
+          border:0; border-radius:0; box-shadow:none;
+        }
+        .app > * { flex:none; margin:0; }
+        .app h1 { height:20px; font-size:18px; line-height:20px; }
+        .hud { height:42px; padding:3px 8px; align-items:center; }
+        .top button { min-height:44px; }
+        .app > #onlineToolbar { margin:0; }
+        /* The field takes the width it can get while at least 30% of the height stays for the buttons. */
+        .screen {
+          width:min(100%, calc(70 * var(--vh) - var(--safe-y) - var(--title) - 124px));
+          align-self:center; border-width:4px;
+        }
+        .app > .pad, .app > .pad:has(> .abilities[hidden]) { flex:1 1 0; min-height:0; width:100%; margin:0; }
+        .app > .pad { grid-template-rows:minmax(0, .6fr) minmax(0, 1fr) minmax(0, 1fr); }
+        .app > .pad:has(> .abilities[hidden]) { grid-template-rows:0 minmax(0, 1fr) minmax(0, 1fr); }
+        .pad button { font-size:clamp(40px, calc(8 * var(--vh)), 96px); }
+        .pad #use, .pad #discard { font-size:clamp(15px, calc(2 * var(--vh)), 26px); }
+      }
+      @media (orientation: portrait) and (max-height: 700px) {
+        :root { --title: 0px; }
+        .app h1 { display:none; }
+      }
+      a.extra-button { display:block; text-align:center; text-decoration:none; }
+      #donateBtn + .setting-help { margin-top:6px; text-align:center; }
       .screen:before { content: none !important; display: none !important; }
       #menu {
         position: fixed; z-index: 20; top: 50%; left: 50%; transform: translate(-50%, -50%);
@@ -691,12 +771,6 @@
       .setup-dialog select { display: block; width: 100%; padding: 9px; margin-top: 5px; background: #355761; color: white; border-radius: 8px; }
       .dialog-actions { justify-content: flex-end; }
       .dialog-actions button:last-child { background: #b6f8da; color: #143c34; }
-      @media (max-height: 730px) {
-        .pad { grid-template-rows: 44px 44px; }
-        .pad button { height:44px; }
-        .pad .left, .pad .right { height:40px; }
-        .pad #use, .pad #discard { height:22px; min-height:22px; font-size:9px; }
-      }
     `;
     document.head.append(style);
   }
@@ -840,6 +914,7 @@
     lastRecordedRun = '';
     $('multiplayerDialog').hidden = true;
     menu.hidden = true;
+    updatePlayerBanner();
     launchExistingGame();
   });
 
@@ -859,6 +934,7 @@
       launchExistingGame();
       return;
     }
+    if (!multiplayerActive) updatePlayerBanner(false);
     if (!multiplayerActive || !runOpen) {
       runOpen = true;
       lastRecordedRun = '';

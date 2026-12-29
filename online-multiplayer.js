@@ -34,6 +34,11 @@
       onlineHelp: '20×20-Feld, bis zu 60 Sekunden. Schlangen wickeln am Rand herum. Bei gleicher Futter-Ankunft im selben Schritt erhalten beide einen Punkt.',
       canceled: 'Verbindung getrennt.',
       seconds: 'Sek.',
+      roomFull: 'Dieser Raum ist bereits voll.',
+      roomFinished: 'Diese Runde ist bereits beendet. Bitte einen neuen Raum erstellen.',
+      roomExpired: 'Der Raum ist abgelaufen. Bitte einen neuen Raum erstellen.',
+      replaced: 'Du bist diesem Raum in einem anderen Fenster beigetreten.',
+      alone: 'Noch niemand in diesem Raum. Stimmt der Code?',
     },
     en: {
       button: '🌐 Online multiplayer',
@@ -61,6 +66,11 @@
       onlineHelp: '20×20 grid, up to 60 seconds. Snakes wrap at the edges. If both reach food on the same tick, both score a point.',
       canceled: 'Connection closed.',
       seconds: 'sec',
+      roomFull: 'This room is already full.',
+      roomFinished: 'This round has already finished. Please create a new room.',
+      roomExpired: 'The room has expired. Please create a new room.',
+      replaced: 'You joined this room in another window.',
+      alone: 'Nobody is in this room yet. Is the code correct?',
     },
   };
   const t = (key) => translations[document.documentElement.lang === 'en' ? 'en' : 'de'][key];
@@ -78,7 +88,7 @@
       return;
     }
   };
-  const playerId = (() => {
+  let playerId = (() => {
     let id = setting('snakeXOnlinePlayerId');
     if (!id) {
       id = crypto.randomUUID();
@@ -87,7 +97,19 @@
     return id;
   })();
 
+  // Tabs of one browser share the stored id, and the server treats equal ids as one player.
+  // The first tab keeps the id for as long as it is open; every further tab plays under its own.
+  navigator.locks?.request(`snakeXPlayer-${playerId}`, { ifAvailable: true }, (lock) => {
+    if (lock) return new Promise(() => {});
+    playerId = crypto.randomUUID();
+    return undefined;
+  }).catch(() => {});
+
+  const maxReconnects = 6;
   let socket = null;
+  let serverOrigin = null;
+  let joinedByCode = false;
+  let reconnects = 0;
   let active = false;
   let state = null;
   let roomCode = '';
@@ -118,7 +140,7 @@
     dialog.id = 'onlineDialog';
     dialog.className = 'setup-backdrop';
     dialog.hidden = true;
-    dialog.innerHTML = `<section class="setup-dialog" role="dialog" aria-modal="true" aria-labelledby="onlineTitle"><h2 id="onlineTitle"></h2><p id="onlineInstructions"></p><label id="serverLabel"></label><input id="onlineServer" type="url" autocomplete="url"><label id="nameLabel"></label><input id="onlineName" maxlength="18" autocomplete="nickname"><label id="roomLabel"></label><input id="onlineRoom" maxlength="8" autocapitalize="characters" autocomplete="off"><p id="onlineError" role="status"></p><div class="dialog-actions"><button type="button" id="closeOnline"></button><button type="button" id="joinOnline"></button><button type="button" id="createOnline"></button></div></section>`;
+    dialog.innerHTML = `<section class="setup-dialog" role="dialog" aria-modal="true" aria-labelledby="onlineTitle"><h2 id="onlineTitle"></h2><p id="onlineInstructions"></p><label id="serverLabel"></label><input id="onlineServer" type="url" autocomplete="url"><label id="nameLabel"></label><input id="onlineName" maxlength="18" autocomplete="nickname"><label id="roomLabel"></label><input id="onlineRoom" maxlength="80" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false"><p id="onlineError" role="status"></p><div class="dialog-actions"><button type="button" id="closeOnline"></button><button type="button" id="joinOnline"></button><button type="button" id="createOnline"></button></div></section>`;
     document.body.append(dialog);
     addStyles();
     updateLanguage();
@@ -238,6 +260,14 @@
     return url;
   }
 
+  // Accepts a pasted message such as "Raumcode: ABCD2345" as well as the bare code.
+  function parseRoomCode(raw) {
+    const text = raw.toUpperCase();
+    const compact = text.replace(/[^A-Z0-9]/g, '');
+    if (/^[A-HJ-NP-Z2-9]{8}$/.test(compact)) return compact;
+    return text.match(/\b[A-HJ-NP-Z2-9]{8}\b/g)?.pop() || '';
+  }
+
   async function createRoom() {
     const url = serverUrl();
     if (!url) return;
@@ -253,6 +283,8 @@
       const result = await response.json();
       if (!/^[A-HJ-NP-Z2-9]{8}$/.test(result.code || '')) throw new Error('Der Server hat einen ungültigen Raumcode zurückgegeben.');
       $('onlineRoom').value = result.code;
+      joinedByCode = false;
+      reconnects = 0;
       connect(url, result.code);
     } catch (error) {
       showError(error instanceof Error ? error.message : t('error'));
@@ -264,16 +296,29 @@
   function joinRoom() {
     const url = serverUrl();
     if (!url) return;
-    const code = $('onlineRoom').value.trim().toUpperCase();
-    if (!/^[A-HJ-NP-Z2-9]{8}$/.test(code)) {
+    const code = parseRoomCode($('onlineRoom').value);
+    if (!code) {
       showError(t('invalidRoom'));
       return;
     }
+    joinedByCode = true;
+    reconnects = 0;
     connect(url, code);
   }
 
+  // The dialog is hidden while connecting, so a failed join has to bring it back to show why.
+  function failJoin(message) {
+    const code = roomCode;
+    leave();
+    $('onlineRoom').value = code;
+    $('onlineDialog').hidden = false;
+    showError(message);
+  }
+
   function connect(url, code) {
+    clearTimeout(reconnectTimer);
     intentionallyClosed = false;
+    serverOrigin = url;
     roomCode = code;
     state = null;
     active = true;
@@ -289,8 +334,8 @@
     const protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
     const ws = new WebSocket(`${protocol}//${url.host}/room/${encodeURIComponent(code)}`);
     socket = ws;
+    let serverError = '';
     ws.addEventListener('open', () => {
-      reconnectDelay = 1000;
       ws.send(JSON.stringify({
         type: 'join',
         playerId,
@@ -306,16 +351,18 @@
         return;
       }
       if (message.type === 'error') {
-        showError(message.message || t('error'));
+        serverError = message.message || t('error');
         return;
       }
-      if (message.type !== 'state') return;
+      if (message.type !== 'state' || socket !== ws) return;
+      reconnectDelay = 1000;
+      reconnects = 0;
       state = message.state;
       draw();
       updateToolbar();
       if (state.status === 'waiting') {
         $('headline').textContent = t('waiting');
-        $('detail').textContent = `${t('code')}: ${roomCode}`;
+        $('detail').textContent = `${t('code')}: ${roomCode}${joinedByCode && state.players.length < 2 ? ` · ${t('alone')}` : ''}`;
         $('overlay').hidden = false;
       } else if (state.status === 'running') {
         $('overlay').hidden = true;
@@ -325,9 +372,24 @@
     });
     ws.addEventListener('close', (event) => {
       if (socket !== ws || intentionallyClosed || !active) return;
-      if (state?.status === 'finished' || event.code === 1008 || event.reason === 'Room expired') {
+      if (state?.status === 'finished') {
         active = false;
-        $('onlineStatus').textContent = event.reason || t('ended');
+        $('onlineStatus').textContent = t('ended');
+        return;
+      }
+      const reason = {
+        'Room full': 'roomFull',
+        'Room finished': 'roomFinished',
+        'Room expired': 'roomExpired',
+        'Reconnected on another device': 'replaced',
+      }[event.reason];
+      if (reason || event.code === 1008) {
+        failJoin(reason ? t(reason) : serverError || event.reason || t('error'));
+        return;
+      }
+      reconnects += 1;
+      if (reconnects > maxReconnects) {
+        failJoin(t('error'));
         return;
       }
       $('onlineStatus').textContent = `${t('connecting')} · ${roomCode}`;
@@ -337,9 +399,6 @@
       reconnectTimer = setTimeout(() => {
         if (active && !intentionallyClosed) connect(url, code);
       }, delay);
-    });
-    ws.addEventListener('error', () => {
-      showError(t('error'));
     });
   }
 
@@ -438,7 +497,7 @@
     sendDirection(button.dataset.dir);
   }, true);
   document.addEventListener('keydown', (event) => {
-    if (!active) return;
+    if (!active || event.target.closest?.('input,select,textarea')) return;
     const direction = {
       ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
       w: 'up', a: 'left', s: 'down', d: 'right',
@@ -488,6 +547,15 @@
     if (!active || event.target !== $('createOnline') && event.target !== $('joinOnline')) return;
     $('menu').hidden = true;
   }, true);
+
+  // iOS drops the socket while the app is in the background, e.g. when sharing the room code.
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden || !active || state?.status === 'finished') return;
+    if (socket && socket.readyState !== WebSocket.OPEN && socket.readyState !== WebSocket.CONNECTING) {
+      reconnects = 0;
+      connect(serverOrigin, roomCode);
+    }
+  });
 
   requestAnimationFrame(animationLoop);
   const observer = new MutationObserver(updateLanguage);
