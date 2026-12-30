@@ -44,7 +44,7 @@
       pit: 'Quadrat mit Mittelloch',
       maze: 'Quadratisches Labyrinth',
       theme: 'Design',
-      retro: 'Nokia 3310 Retro',
+      retro: 'Retro',
       modern: 'Future',
       jungle: 'Jungle',
       lava: 'Lava',
@@ -62,6 +62,7 @@
       testVibration: '📳 Testen',
       closeMenu: 'Menü schließen',
       localMultiplayer: '👥 Multiplayer & Highscores',
+      privacy: 'Datenschutz',
       donate: '❤️ Spenden',
       helpDonate: 'Unterstütze die Weiterentwicklung des Spiels. Öffnet eine externe Seite.',
       playersLabel: 'Spieler dieser Runde',
@@ -134,7 +135,7 @@
       pit: 'Square with center pit',
       maze: 'Square maze',
       theme: 'Design',
-      retro: 'Nokia 3310 Retro',
+      retro: 'Retro',
       modern: 'Future',
       jungle: 'Jungle',
       lava: 'Lava',
@@ -152,6 +153,7 @@
       testVibration: '📳 Test',
       closeMenu: 'Close menu',
       localMultiplayer: '👥 Multiplayer & high scores',
+      privacy: 'Privacy',
       donate: '❤️ Donate',
       helpDonate: 'Support further development of the game. Opens an external page.',
       playersLabel: 'Players in this round',
@@ -332,6 +334,15 @@
       helpAfter(donate, 'helpDonate');
     }
 
+    const legal = document.createElement('nav');
+    legal.id = 'legalLinks';
+    const privacyLink = document.createElement('a');
+    privacyLink.id = 'privacyLink';
+    privacyLink.href = 'datenschutz.html';
+    privacyLink.textContent = t('privacy');
+    legal.append(privacyLink);
+    content.append(legal);
+
     const banner = document.createElement('div');
     banner.id = 'playerBanner';
     banner.hidden = true;
@@ -488,6 +499,7 @@
     document.querySelector('[data-language="en"]').textContent = t('english');
     $('multiplayerBtn').textContent = t('multiplayer');
     if ($('donateBtn')) $('donateBtn').textContent = t('donate');
+    $('privacyLink').textContent = t('privacy');
     $('playerBanner').setAttribute('aria-label', t('playersLabel'));
     const scoreHeading = document.querySelector('.leaderboard h3');
     scoreHeading.textContent = t('leaderboard');
@@ -710,6 +722,8 @@
         .app h1 { display:none; }
       }
       a.extra-button { display:block; text-align:center; text-decoration:none; }
+      #legalLinks { display:flex; justify-content:center; margin:10px 0 4px; }
+      #legalLinks a { padding:12px; color:#c6dbd5; font-size:14px; }
       #donateBtn + .setting-help { margin-top:6px; text-align:center; }
       .screen:before { content: none !important; display: none !important; }
       #menu {
