@@ -96,23 +96,88 @@ test('moving into the tail is safe unless that move eats and grows the snake', a
   assert.equal(room.game.winnerId, 'player-two');
 });
 
-test('room creation returns a shareable code only to an allowed origin', async () => {
-  const env = { ALLOWED_ORIGINS: 'https://vinceeb1990.github.io' };
-  const request = new Request('https://game.example/api/rooms', {
-    method: 'POST',
-    headers: {
-      Origin: 'https://vinceeb1990.github.io',
-      'Content-Type': 'application/json',
-    },
-    body: '{}',
+test('running into a wall of the chosen playfield loses the round', async () => {
+  const room = await makeRoom({
+    ...game([
+      player('player-one', [{ x: 7, y: 9 }, { x: 6, y: 9 }], 'right'),
+      player('player-two', [{ x: 16, y: 2 }, { x: 17, y: 2 }], 'left'),
+    ], { x: 0, y: 0 }),
+    arena: 'pit',
   });
+  room.step();
 
-  const response = await worker.fetch(request, env);
-  const result = await response.json();
+  assert.equal(room.game.endReason, 'crash');
+  assert.equal(room.game.winnerId, 'player-two');
+});
+
+test('both snakes have at least ten free steps ahead in every playfield', async () => {
+  for (const arena of ['square', 'hex', 'oct', 'pit', 'maze']) {
+    const room = await makeRoom({
+      ...game([player('player-one', [], null), player('player-two', [], null)], null),
+      arena,
+    });
+    room.startGame();
+    for (let step = 0; step < 10; step += 1) room.step();
+    assert.equal(room.game.status, 'running', arena);
+  }
+});
+
+test('a player who is away when the round starts gets the full grace period', async () => {
+  const away = { ...player('player-one', [], null), connected: false, disconnectedAt: Date.now() - 60_000 };
+  const room = await makeRoom(game([away, player('player-two', [], null)], null));
+  room.startGame();
+  await room.alarm();
+
+  assert.equal(room.game.status, 'running');
+});
+
+async function createRoom(body, takenCodes = 0) {
+  const attempts = [];
+  const env = {
+    ALLOWED_ORIGINS: 'https://vinceeb1990.github.io',
+    GAME_ROOMS: {
+      idFromName: (code) => code,
+      get: (code) => ({
+        fetch: async (url, init) => {
+          const room = await makeRoom(attempts.length < takenCodes ? game([], null) : null);
+          attempts.push({ code, room });
+          return room.fetch(new Request(url, init));
+        },
+      }),
+    },
+  };
+  const response = await worker.fetch(new Request('https://game.example/api/rooms', {
+    method: 'POST',
+    headers: { Origin: 'https://vinceeb1990.github.io', 'Content-Type': 'application/json' },
+    body,
+  }), env);
+  return { response, result: await response.json(), attempts };
+}
+
+test('room creation returns a four-character code and keeps the chosen settings', async () => {
+  const { response, result, attempts } = await createRoom('{"minutes":10,"arena":"maze","speed":8}');
 
   assert.equal(response.status, 201);
-  assert.match(result.code, /^[A-HJ-NP-Z2-9]{8}$/);
+  assert.match(result.code, /^[A-HJ-NP-Z2-9]{4}$/);
   assert.equal(response.headers.get('Access-Control-Allow-Origin'), 'https://vinceeb1990.github.io');
+  const { minutes, arena, speed, code } = attempts[0].room.game;
+  assert.deepEqual({ minutes, arena, speed, code }, { minutes: 10, arena: 'maze', speed: 8, code: result.code });
+});
+
+test('missing or invalid settings fall back to five minutes, classic, speed five', async () => {
+  for (const body of ['', '{}', '{"minutes":999,"arena":"moon","speed":0}']) {
+    const { attempts } = await createRoom(body);
+    const { minutes, arena, speed } = attempts[0].room.game;
+    assert.deepEqual({ minutes, arena, speed }, { minutes: 5, arena: 'square', speed: 5 });
+  }
+});
+
+test('a code that is still in use is skipped', async () => {
+  const { response, result, attempts } = await createRoom('{}', 2);
+
+  assert.equal(response.status, 201);
+  assert.equal(attempts.length, 3);
+  assert.equal(result.code, attempts[2].code);
 });
 
 test('room creation rejects origins not configured for the game', async () => {
