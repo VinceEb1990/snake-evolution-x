@@ -1,8 +1,14 @@
-const ROOM_CODE_LENGTH = 8;
+const ROOM_CODE_LENGTH = 4;
 const ROOM_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const ROOM_CODE_PATTERN = '[A-HJ-NP-Z2-9]{4}';
+const ROOM_CODE_ATTEMPTS = 10;
 const GRID_SIZE = 20;
-const STEP_MS = 150;
-const MATCH_DURATION_MS = 60_000;
+const ARENAS = ['square', 'hex', 'oct', 'pit', 'maze'];
+const MAX_MINUTES = 15;
+const DEFAULT_SETTINGS = { minutes: 5, arena: 'square', speed: 5 };
+// Alarms and storage writes both count towards the Cloudflare quota, so a running game is only
+// saved every few steps. After a restart it resumes from at most this many steps earlier.
+const SAVE_EVERY_TICKS = 10;
 const RECONNECT_GRACE_MS = 20_000;
 const WAITING_EXPIRY_MS = 15 * 60_000;
 const RESULT_EXPIRY_MS = 5 * 60_000;
@@ -43,9 +49,76 @@ function randomRoomCode() {
   return [...bytes].map((byte) => ROOM_CODE_CHARS[byte % ROOM_CODE_CHARS.length]).join('');
 }
 
-function freshGame(code) {
+function integerBetween(value, min, max, fallback) {
+  return Number.isInteger(value) && value >= min && value <= max ? value : fallback;
+}
+
+function roomSettings(input) {
+  return {
+    minutes: integerBetween(input?.minutes, 1, MAX_MINUTES, DEFAULT_SETTINGS.minutes),
+    arena: ARENAS.includes(input?.arena) ? input.arena : DEFAULT_SETTINGS.arena,
+    speed: integerBetween(input?.speed, 1, 9, DEFAULT_SETTINGS.speed),
+  };
+}
+
+// Speed levels and arenas match the single-player game in snake_x_audio.html.
+function stepMs(game) {
+  return Math.max(65, 290 - (game.speed ?? DEFAULT_SETTINGS.speed) * 24);
+}
+
+function durationMs(game) {
+  return (game.minutes ?? DEFAULT_SETTINGS.minutes) * 60_000;
+}
+
+function polygon(sides) {
+  const turn = sides === 6 ? Math.PI / 6 : Math.PI / 8;
+  return Array.from({ length: sides }, (_, index) => {
+    const angle = index * 2 * Math.PI / sides - Math.PI / 2 + turn;
+    return [9.5 + Math.cos(angle) * 10.6, 9.5 + Math.sin(angle) * 10.6];
+  });
+}
+
+function inside(x, y, vertices) {
+  let result = false;
+  for (let i = 0, j = vertices.length - 1; i < vertices.length; j = i, i += 1) {
+    const [ax, ay] = vertices[i];
+    const [bx, by] = vertices[j];
+    if ((ay > y) !== (by > y) && x < (bx - ax) * (y - ay) / (by - ay) + ax) result = !result;
+  }
+  return result;
+}
+
+const between = (value, min, max) => value >= min && value <= max;
+const HEXAGON = polygon(6);
+const OCTAGON = polygon(8);
+const WALL_RULES = {
+  square: () => false,
+  hex: (x, y) => !inside(x, y, HEXAGON),
+  oct: (x, y) => !inside(x, y, OCTAGON),
+  pit: (x, y) => between(x, 8, 11) && between(y, 8, 11),
+  maze: (x, y) => (
+    ((x === 5 || x === 14) && between(y, 4, 15) && !between(y, 9, 10))
+    || ((y === 5 || y === 14) && between(x, 5, 14) && !between(x, 9, 10))
+  ),
+};
+const WALLS = Object.fromEntries(ARENAS.map((arena) => {
+  const cells = [];
+  for (let y = 0; y < GRID_SIZE; y += 1) {
+    for (let x = 0; x < GRID_SIZE; x += 1) {
+      if (WALL_RULES[arena](x, y)) cells.push({ x, y });
+    }
+  }
+  return [arena, cells];
+}));
+
+function wallsOf(game) {
+  return WALLS[game.arena] || WALLS.square;
+}
+
+function freshGame(code, settings) {
   return {
     code,
+    ...settings,
     status: 'waiting',
     players: [],
     food: null,
@@ -67,7 +140,7 @@ function sameCell(a, b) {
 }
 
 function occupied(game) {
-  return game.players.flatMap((player) => player.snake || []);
+  return [...wallsOf(game), ...game.players.flatMap((player) => player.snake || [])];
 }
 
 function spawnFood(game) {
@@ -95,7 +168,7 @@ function publicState(game) {
       connected,
     })),
     food: game.food,
-    remainingMs: game.endsAt ? Math.max(0, game.endsAt - Date.now()) : MATCH_DURATION_MS,
+    remainingMs: game.endsAt ? Math.max(0, game.endsAt - Date.now()) : durationMs(game),
     winnerId: game.winnerId,
     endReason: game.endReason,
   };
@@ -113,21 +186,29 @@ export class GameRoom {
 
   async fetch(request) {
     await this.ready;
-    const url = new URL(request.url);
+    const code = new URL(request.url).pathname.split('/').pop() || '';
+    if (request.method === 'POST') return this.create(code, await request.json());
     if (request.headers.get('Upgrade') !== 'websocket' || request.method !== 'GET') {
       return new Response('WebSocket upgrade required', { status: 426 });
     }
-    if (!/^[A-HJ-NP-Z2-9]{8}$/.test(url.pathname.split('/').pop() || '')) {
-      return new Response('Invalid room code', { status: 400 });
-    }
-    if (!this.game) {
-      this.game = freshGame(url.pathname.split('/').pop());
-      await this.save();
-    }
     const pair = new WebSocketPair();
+    if (!this.game) {
+      pair[1].accept();
+      pair[1].close(1008, 'Room not found');
+      return new Response(null, { status: 101, webSocket: pair[0] });
+    }
     this.ctx.acceptWebSocket(pair[1]);
     pair[1].serializeAttachment({ playerId: null, connectionId: crypto.randomUUID() });
     return new Response(null, { status: 101, webSocket: pair[0] });
+  }
+
+  // Short codes can repeat, so a code stays taken until its room has expired.
+  async create(code, settings) {
+    if (this.game) return new Response('Room code in use', { status: 409 });
+    this.game = freshGame(code, settings);
+    await this.save();
+    await this.schedule(WAITING_EXPIRY_MS);
+    return new Response(null, { status: 201 });
   }
 
   async webSocketMessage(socket, message) {
@@ -217,21 +298,34 @@ export class GameRoom {
       this.startGame();
     }
     await this.save();
+    socket.send(JSON.stringify({
+      type: 'room',
+      minutes: this.game.minutes,
+      arena: this.game.arena,
+      speed: this.game.speed,
+      walls: wallsOf(this.game),
+    }));
     this.broadcast();
-    if (this.game.status === 'running') await this.schedule(STEP_MS);
+    if (this.game.status === 'running') await this.schedule(stepMs(this.game));
     else await this.schedule(WAITING_EXPIRY_MS);
   }
 
   startGame() {
     const [first, second] = this.game.players;
-    first.snake = [{ x: 3, y: 10 }, { x: 2, y: 10 }, { x: 1, y: 10 }];
+    // Row 10 would lead both snakes straight into the hole of the "pit" arena.
+    const [firstRow, secondRow] = this.game.arena === 'pit' ? [5, 14] : [10, 10];
+    first.snake = [3, 2, 1].map((x) => ({ x, y: firstRow }));
     first.direction = first.nextDirection = 'right';
-    second.snake = [{ x: 16, y: 10 }, { x: 17, y: 10 }, { x: 18, y: 10 }];
+    second.snake = [16, 17, 18].map((x) => ({ x, y: secondRow }));
     second.direction = second.nextDirection = 'left';
-    this.game.players.forEach((player) => { player.score = 0; });
     this.game.status = 'running';
     this.game.startedAt = Date.now();
-    this.game.endsAt = this.game.startedAt + MATCH_DURATION_MS;
+    this.game.endsAt = this.game.startedAt + durationMs(this.game);
+    this.game.players.forEach((player) => {
+      player.score = 0;
+      // Whoever is away sharing the code gets the full grace period from the start of the game.
+      if (!player.connected) player.disconnectedAt = this.game.startedAt;
+    });
     this.game.food = spawnFood(this.game);
     this.game.tick = 0;
   }
@@ -253,7 +347,7 @@ export class GameRoom {
     player.disconnectedAt = Date.now();
     await this.save();
     this.broadcast();
-    if (this.game.status === 'running') await this.schedule(STEP_MS);
+    if (this.game.status === 'running') await this.schedule(stepMs(this.game));
   }
 
   async webSocketError(socket) {
@@ -291,9 +385,9 @@ export class GameRoom {
       this.step();
     }
 
-    await this.save();
+    if (this.game.status === 'finished' || this.game.tick % SAVE_EVERY_TICKS === 0) await this.save();
     this.broadcast();
-    await this.schedule(this.game.status === 'finished' ? RESULT_EXPIRY_MS : STEP_MS);
+    await this.schedule(this.game.status === 'finished' ? RESULT_EXPIRY_MS : stepMs(this.game));
   }
 
   step() {
@@ -311,8 +405,9 @@ export class GameRoom {
       };
     });
 
+    const walls = wallsOf(this.game);
     const dead = moves.filter(({ player, head }) => (
-      player.snake.slice(
+      walls.some((cell) => sameCell(cell, head)) || player.snake.slice(
         0,
         this.game.food && sameCell(head, this.game.food) ? player.snake.length : -1,
       ).some((cell) => sameCell(cell, head))
@@ -383,11 +478,20 @@ export default {
 
     const url = new URL(request.url);
     if (request.method === 'POST' && url.pathname === '/api/rooms') {
-      const code = randomRoomCode();
-      return response(JSON.stringify({ code }), 201, origin);
+      const settings = roomSettings(await request.json().catch(() => null));
+      for (let attempt = 0; attempt < ROOM_CODE_ATTEMPTS; attempt += 1) {
+        const code = randomRoomCode();
+        const room = env.GAME_ROOMS.get(env.GAME_ROOMS.idFromName(code));
+        const created = await room.fetch(`https://room/${code}`, {
+          method: 'POST',
+          body: JSON.stringify(settings),
+        });
+        if (created.ok) return response(JSON.stringify({ code }), 201, origin);
+      }
+      return response(JSON.stringify({ error: 'No free room code' }), 503, origin);
     }
 
-    const match = url.pathname.match(/^\/room\/([A-HJ-NP-Z2-9]{8})$/);
+    const match = url.pathname.match(new RegExp(`^/room/(${ROOM_CODE_PATTERN})$`));
     if (request.method === 'GET' && match && request.headers.get('Upgrade') === 'websocket') {
       const id = env.GAME_ROOMS.idFromName(match[1]);
       return env.GAME_ROOMS.get(id).fetch(request);

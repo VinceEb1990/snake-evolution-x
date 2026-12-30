@@ -29,16 +29,32 @@
       yourScore: 'Deine Punkte',
       error: 'Verbindung fehlgeschlagen',
       missingServer: 'Bitte trage zuerst die Serveradresse ein.',
-      invalidRoom: 'Der Raumcode muss aus acht Zeichen bestehen.',
+      invalidRoom: 'Der Raumcode muss aus vier Zeichen bestehen.',
       invalidServer: 'Bitte gib eine gültige HTTPS-Serveradresse ein.',
-      onlineHelp: '20×20-Feld, bis zu 60 Sekunden. Schlangen wickeln am Rand herum. Bei gleicher Futter-Ankunft im selben Schritt erhalten beide einen Punkt.',
+      onlineHelp: 'Wer am Ende der Spieldauer mehr Punkte hat, gewinnt. Wer vorher in eine Wand oder sich selbst fährt, verliert sofort.',
+      createTitle: 'Neuen Raum erstellen',
+      createHelp: 'Du bekommst einen Raumcode für die andere Person.',
+      joinTitle: 'Raum beitreten',
+      duration: 'Maximale Spieldauer',
+      minute: 'Minute',
+      minutes: 'Minuten',
+      arena: 'Spielfeld',
+      square: 'Klassisch',
+      hex: 'Hexagon · 6 Seiten',
+      oct: 'Oktagon · 8 Seiten',
+      pit: 'Quadrat mit Mittelloch',
+      maze: 'Quadratisches Labyrinth',
+      speed: 'Geschwindigkeit',
+      timeLeft: 'Restzeit',
+      timeUp: 'Zeit abgelaufen',
+      crashed: 'Crash',
+      disconnected: 'Verbindung verloren',
       canceled: 'Verbindung getrennt.',
-      seconds: 'Sek.',
       roomFull: 'Dieser Raum ist bereits voll.',
       roomFinished: 'Diese Runde ist bereits beendet. Bitte einen neuen Raum erstellen.',
       roomExpired: 'Der Raum ist abgelaufen. Bitte einen neuen Raum erstellen.',
       replaced: 'Du bist diesem Raum in einem anderen Fenster beigetreten.',
-      alone: 'Noch niemand in diesem Raum. Stimmt der Code?',
+      roomNotFound: 'Diesen Raum gibt es nicht. Stimmt der Code?',
     },
     en: {
       button: '🌐 Online multiplayer',
@@ -61,16 +77,32 @@
       yourScore: 'Your score',
       error: 'Connection failed',
       missingServer: 'Enter the server address first.',
-      invalidRoom: 'The room code must be eight characters.',
+      invalidRoom: 'The room code must be four characters.',
       invalidServer: 'Enter a valid HTTPS server address.',
-      onlineHelp: '20×20 grid, up to 60 seconds. Snakes wrap at the edges. If both reach food on the same tick, both score a point.',
+      onlineHelp: 'Whoever has more points when time runs out wins. Hitting a wall or yourself before that loses immediately.',
+      createTitle: 'Create a new room',
+      createHelp: 'You get a room code for the other person.',
+      joinTitle: 'Join a room',
+      duration: 'Maximum playing time',
+      minute: 'minute',
+      minutes: 'minutes',
+      arena: 'Playfield',
+      square: 'Classic',
+      hex: 'Hexagon · 6 sides',
+      oct: 'Octagon · 8 sides',
+      pit: 'Square with center hole',
+      maze: 'Square maze',
+      speed: 'Speed',
+      timeLeft: 'Time left',
+      timeUp: 'Time is up',
+      crashed: 'Crash',
+      disconnected: 'Connection lost',
       canceled: 'Connection closed.',
-      seconds: 'sec',
       roomFull: 'This room is already full.',
       roomFinished: 'This round has already finished. Please create a new room.',
       roomExpired: 'The room has expired. Please create a new room.',
       replaced: 'You joined this room in another window.',
-      alone: 'Nobody is in this room yet. Is the code correct?',
+      roomNotFound: 'This room does not exist. Is the code correct?',
     },
   };
   const t = (key) => translations[document.documentElement.lang === 'en' ? 'en' : 'de'][key];
@@ -106,12 +138,17 @@
   }).catch(() => {});
 
   const maxReconnects = 6;
+  const durations = [1, 2, 3, 5, 10, 15];
+  const defaultMinutes = 5;
+  const arenas = ['square', 'hex', 'oct', 'pit', 'maze'];
+  const speeds = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+  const defaultSpeed = 5;
   let socket = null;
   let serverOrigin = null;
-  let joinedByCode = false;
   let reconnects = 0;
   let active = false;
   let state = null;
+  let room = null;
   let roomCode = '';
   let reconnectTimer = null;
   let reconnectDelay = 1000;
@@ -133,15 +170,21 @@
     const toolbar = document.createElement('div');
     toolbar.id = 'onlineToolbar';
     toolbar.hidden = true;
-    toolbar.innerHTML = '<span id="onlineStatus"></span><button type="button" id="leaveOnline"></button>';
+    toolbar.innerHTML = '<span id="onlineStatus"></span><strong id="onlineTimer" role="timer" hidden></strong><button type="button" id="leaveOnline"></button>';
     canvas.parentElement.before(toolbar);
 
     const dialog = document.createElement('div');
     dialog.id = 'onlineDialog';
     dialog.className = 'setup-backdrop';
     dialog.hidden = true;
-    dialog.innerHTML = `<section class="setup-dialog" role="dialog" aria-modal="true" aria-labelledby="onlineTitle"><h2 id="onlineTitle"></h2><p id="onlineInstructions"></p><label id="serverLabel"></label><input id="onlineServer" type="url" autocomplete="url"><label id="nameLabel"></label><input id="onlineName" maxlength="18" autocomplete="nickname"><label id="roomLabel"></label><input id="onlineRoom" maxlength="80" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false"><p id="onlineError" role="status"></p><div class="dialog-actions"><button type="button" id="closeOnline"></button><button type="button" id="joinOnline"></button><button type="button" id="createOnline"></button></div></section>`;
+    dialog.innerHTML = `<section class="setup-dialog" role="dialog" aria-modal="true" aria-labelledby="onlineTitle"><h2 id="onlineTitle"></h2><p id="onlineInstructions"></p><label id="nameLabel" for="onlineName"></label><input id="onlineName" maxlength="18" autocomplete="nickname"><p id="onlineError" role="status"></p><fieldset><legend id="createTitle"></legend><small id="createHelp"></small><label id="durationLabel" for="onlineDuration"></label><select id="onlineDuration"></select><label id="arenaLabel" for="onlineArena"></label><select id="onlineArena"></select><label id="speedLabel" for="onlineSpeed"></label><select id="onlineSpeed"></select><button type="button" id="createOnline"></button></fieldset><fieldset><legend id="joinTitle"></legend><label id="roomLabel" for="onlineRoom"></label><input id="onlineRoom" maxlength="80" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false"><button type="button" id="joinOnline"></button></fieldset><details id="serverDetails"><summary id="serverLabel"></summary><input id="onlineServer" type="url" autocomplete="url" aria-labelledby="serverLabel"></details><div class="dialog-actions"><button type="button" id="closeOnline"></button></div></section>`;
     document.body.append(dialog);
+    const fill = (id, values, selected) => $(id).append(
+      ...values.map((value) => new Option(value, value, value === selected, value === selected)),
+    );
+    fill('onlineDuration', durations, defaultMinutes);
+    fill('onlineArena', arenas, arenas[0]);
+    fill('onlineSpeed', speeds, defaultSpeed);
     addStyles();
     updateLanguage();
   }
@@ -151,14 +194,23 @@
     style.textContent = `
       #onlineToolbar { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:0 0 10px; padding:9px 11px; border-radius:10px; background:#172e36; color:#f3f6ec; }
       #onlineToolbar[hidden] { display:none; }
+      #onlineStatus { min-width:0; }
+      #onlineTimer { margin-left:auto; font-size:24px; line-height:1; font-variant-numeric:tabular-nums; }
+      #onlineTimer[hidden] { display:none; }
+      #onlineTimer.ending { color:#ff9c7d; }
       #onlineToolbar button { border:1px solid #a9c2bd; border-radius:8px; padding:7px 10px; background:#355761; color:#fff; font-weight:700; }
       #onlineDialog input { display:block; width:100%; margin-top:5px; padding:10px; border:1px solid #a9c2bd; border-radius:9px; background:#355761; color:#fff; }
       #onlineDialog label { display:block; margin:10px 0 0; }
       #onlineInstructions, #onlineError { font-size:13px; line-height:1.45; }
-      #onlineError { color:#ffd2bd; min-height:1.3em; }
-      #onlineDialog .dialog-actions { flex-wrap:wrap; }
-      #onlineDialog .dialog-actions button { flex:1 1 auto; }
-      #onlineDialog .dialog-actions button:last-child { background:#b6f8da; color:#143c34; }
+      #onlineError { color:#ffd2bd; }
+      #onlineError:empty { display:none; }
+      #onlineDialog fieldset { margin:12px 0; padding:4px 12px 12px; border:1px solid #8da7a4; border-radius:12px; }
+      #onlineDialog legend { padding:0 6px; font-weight:800; }
+      #onlineDialog small { color:#c6dbd5; }
+      #onlineDialog fieldset button { width:100%; min-height:44px; margin-top:12px; border:0; border-radius:9px; background:#b6f8da; color:#143c34; font-weight:800; }
+      #onlineRoom { text-transform:uppercase; }
+      #serverDetails summary { cursor:pointer; font-size:13px; }
+      #onlineDialog .dialog-actions button { background:#355761; color:#fff; }
     `;
     document.head.append(style);
   }
@@ -176,22 +228,50 @@
     $('joinOnline').textContent = t('join');
     $('createOnline').textContent = t('create');
     $('leaveOnline').textContent = t('leave');
+    $('createTitle').textContent = t('createTitle');
+    $('createHelp').textContent = t('createHelp');
+    $('joinTitle').textContent = t('joinTitle');
+    $('durationLabel').textContent = t('duration');
+    $('arenaLabel').textContent = t('arena');
+    $('speedLabel').textContent = t('speed');
+    $('onlineTimer').setAttribute('aria-label', t('timeLeft'));
+    for (const option of $('onlineDuration').options) option.textContent = minutesText(Number(option.value));
+    for (const option of $('onlineArena').options) option.textContent = t(option.value);
     updateToolbar();
   }
 
+  function minutesText(minutes) {
+    return `${minutes} ${t(minutes === 1 ? 'minute' : 'minutes')}`;
+  }
+
+  function roomText() {
+    return room ? `${minutesText(room.minutes)} · ${t(room.arena)} · ${t('speed')} ${room.speed}` : '';
+  }
+
+  function resultText() {
+    const winner = state.players.find((player) => player.id === state.winnerId);
+    const reason = { time: 'timeUp', crash: 'crashed', disconnect: 'disconnected' }[state.endReason];
+    return `${reason ? `${t(reason)} · ` : ''}${state.winnerId ? `${t('winner')}: ${winner?.name || ''}` : t('draw')}`;
+  }
+
+  function updateTimer() {
+    const seconds = Math.ceil((state?.remainingMs || 0) / 1000);
+    $('onlineTimer').hidden = state?.status !== 'running';
+    $('onlineTimer').textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+    $('onlineTimer').classList.toggle('ending', seconds <= 10);
+  }
+
   function updateToolbar() {
+    updateTimer();
     if (!state || !roomCode) return;
     const mine = state.players.find((player) => player.id === playerId);
-    const seconds = Math.ceil((state.remainingMs || 0) / 1000);
     const scores = state.players.map((player) => `${player.name}: ${player.score}`).join(' · ');
     if (state.status === 'waiting') {
       $('onlineStatus').textContent = `${t('code')}: ${roomCode} · ${t('waiting')}`;
     } else if (state.status === 'running') {
-      $('onlineStatus').textContent = `${t('playing')} · ${scores} · ${seconds} ${t('seconds')}`;
+      $('onlineStatus').textContent = `${t('playing')} · ${scores}`;
     } else {
-      const winner = state.players.find((player) => player.id === state.winnerId);
-      const result = state.winnerId ? `${t('winner')}: ${winner?.name || ''}` : t('draw');
-      $('onlineStatus').textContent = `${t('ended')} · ${scores} · ${result} · ${t('yourScore')}: ${mine?.score || 0}`;
+      $('onlineStatus').textContent = `${t('ended')} · ${scores} · ${resultText()} · ${t('yourScore')}: ${mine?.score || 0}`;
       saveOnlineHighscore(mine);
     }
   }
@@ -241,6 +321,7 @@
 
   function showError(message) {
     $('onlineError').textContent = message;
+    if (message) $('onlineError').scrollIntoView({ block: 'nearest' });
   }
 
   function serverUrl() {
@@ -249,10 +330,12 @@
     try {
       url = new URL(raw);
     } catch {
+      $('serverDetails').open = true;
       showError(t('invalidServer'));
       return null;
     }
     if (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname))) {
+      $('serverDetails').open = true;
       showError(t('invalidServer'));
       return null;
     }
@@ -260,12 +343,12 @@
     return url;
   }
 
-  // Accepts a pasted message such as "Raumcode: ABCD2345" as well as the bare code.
+  // Accepts a pasted message such as "Raumcode: AB23" as well as the bare code.
   function parseRoomCode(raw) {
     const text = raw.toUpperCase();
     const compact = text.replace(/[^A-Z0-9]/g, '');
-    if (/^[A-HJ-NP-Z2-9]{8}$/.test(compact)) return compact;
-    return text.match(/\b[A-HJ-NP-Z2-9]{8}\b/g)?.pop() || '';
+    if (/^[A-HJ-NP-Z2-9]{4}$/.test(compact)) return compact;
+    return text.match(/\b[A-HJ-NP-Z2-9]{4}\b/g)?.pop() || '';
   }
 
   async function createRoom() {
@@ -277,13 +360,15 @@
       const response = await fetch(`${url.origin}/api/rooms`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: '{}',
+        body: JSON.stringify({
+          minutes: Number($('onlineDuration').value),
+          arena: $('onlineArena').value,
+          speed: Number($('onlineSpeed').value),
+        }),
       });
       if (!response.ok) throw new Error(`Server antwortet mit HTTP ${response.status}`);
       const result = await response.json();
-      if (!/^[A-HJ-NP-Z2-9]{8}$/.test(result.code || '')) throw new Error('Der Server hat einen ungültigen Raumcode zurückgegeben.');
-      $('onlineRoom').value = result.code;
-      joinedByCode = false;
+      if (!/^[A-HJ-NP-Z2-9]{4}$/.test(result.code || '')) throw new Error('Der Server hat einen ungültigen Raumcode zurückgegeben.');
       reconnects = 0;
       connect(url, result.code);
     } catch (error) {
@@ -301,7 +386,6 @@
       showError(t('invalidRoom'));
       return;
     }
-    joinedByCode = true;
     reconnects = 0;
     connect(url, code);
   }
@@ -311,6 +395,7 @@
     const code = roomCode;
     leave();
     $('onlineRoom').value = code;
+    $('menu').hidden = false;
     $('onlineDialog').hidden = false;
     showError(message);
   }
@@ -321,6 +406,8 @@
     serverOrigin = url;
     roomCode = code;
     state = null;
+    room = null;
+    updateTimer();
     active = true;
     $('onlineDialog').hidden = true;
     $('menu').hidden = true;
@@ -354,6 +441,11 @@
         serverError = message.message || t('error');
         return;
       }
+      if (message.type === 'room' && socket === ws) {
+        room = message;
+        $('speedView').textContent = String(room.speed);
+        return;
+      }
       if (message.type !== 'state' || socket !== ws) return;
       reconnectDelay = 1000;
       reconnects = 0;
@@ -361,8 +453,8 @@
       draw();
       updateToolbar();
       if (state.status === 'waiting') {
-        $('headline').textContent = t('waiting');
-        $('detail').textContent = `${t('code')}: ${roomCode}${joinedByCode && state.players.length < 2 ? ` · ${t('alone')}` : ''}`;
+        $('headline').textContent = `${t('code')}: ${roomCode}`;
+        $('detail').textContent = `${t('waiting')} · ${roomText()}`;
         $('overlay').hidden = false;
       } else if (state.status === 'running') {
         $('overlay').hidden = true;
@@ -381,6 +473,7 @@
         'Room full': 'roomFull',
         'Room finished': 'roomFinished',
         'Room expired': 'roomExpired',
+        'Room not found': 'roomNotFound',
         'Reconnected on another device': 'replaced',
       }[event.reason];
       if (reason || event.code === 1008) {
@@ -418,6 +511,10 @@
       context.lineTo(size, index * cell);
       context.stroke();
     }
+    context.fillStyle = '#6f929a';
+    for (const wall of room?.walls || []) {
+      context.fillRect(wall.x * cell + 1, wall.y * cell + 1, cell - 2, cell - 2);
+    }
     if (state.food) {
       context.fillStyle = '#fff15c';
       context.strokeStyle = '#263b25';
@@ -441,10 +538,9 @@
   }
 
   function showResult() {
-    const winner = state.players.find((player) => player.id === state.winnerId);
     $('headline').textContent = t('ended');
     const scoreLine = state.players.map((player) => `${player.name}: ${player.score}`).join(' · ');
-    $('detail').textContent = `${scoreLine} · ${state.winnerId ? `${t('winner')}: ${winner?.name || ''}` : t('draw')}`;
+    $('detail').textContent = `${scoreLine} · ${resultText()}`;
     $('overlay').hidden = false;
   }
 
@@ -461,7 +557,9 @@
     socket?.close(1000, 'Player left');
     socket = null;
     state = null;
+    room = null;
     roomCode = '';
+    $('speedView').textContent = $('speed').value;
     $('onlineToolbar').hidden = true;
     $('start').hidden = false;
     $('abilities').hidden = false;
@@ -487,7 +585,11 @@
   $('closeOnline').addEventListener('click', () => { $('onlineDialog').hidden = true; });
   $('createOnline').addEventListener('click', createRoom);
   $('joinOnline').addEventListener('click', joinRoom);
-  $('leaveOnline').addEventListener('click', leave);
+  $('leaveOnline').addEventListener('click', () => {
+    leave();
+    // The game still counts the menu as open since it was only hidden for the online round.
+    $('resume').click();
+  });
 
   document.addEventListener('click', (event) => {
     const button = event.target.closest('[data-dir]');
