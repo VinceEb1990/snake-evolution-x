@@ -421,6 +421,8 @@
     const protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
     const ws = new WebSocket(`${protocol}//${url.host}/room/${encodeURIComponent(code)}`);
     socket = ws;
+    sentTurn = null;
+    nextTurns = [];
     let serverError = '';
     ws.addEventListener('open', () => {
       ws.send(JSON.stringify({
@@ -450,6 +452,7 @@
       reconnectDelay = 1000;
       reconnects = 0;
       state = message.state;
+      advanceTurns();
       draw();
       updateToolbar();
       if (state.status === 'waiting') {
@@ -544,10 +547,37 @@
     $('overlay').hidden = false;
   }
 
+  // The server keeps one turn per step, so a quick second turn would replace the first or be
+  // refused as a reversal. Hold it back until the server has carried out the first one.
+  const opposite = { up: 'down', down: 'up', left: 'right', right: 'left' };
+  let sentTurn = null;
+  let sentAt = 0;
+  let nextTurns = [];
+
+  function transmit(direction) {
+    sentTurn = direction;
+    sentAt = Date.now();
+    socket.send(JSON.stringify({ type: 'direction', direction }));
+  }
+
   function sendDirection(direction) {
-    if (active && socket?.readyState === WebSocket.OPEN) {
-      socket.send(JSON.stringify({ type: 'direction', direction }));
+    if (!active || state?.status !== 'running' || socket?.readyState !== WebSocket.OPEN) return;
+    const mine = state.players.find((player) => player.id === playerId);
+    const from = nextTurns.at(-1) || sentTurn || mine?.direction;
+    if (direction === from || direction === opposite[from] || nextTurns.length >= 2) return;
+    if (sentTurn) nextTurns.push(direction);
+    else transmit(direction);
+  }
+
+  function advanceTurns() {
+    if (state.status !== 'running') {
+      sentTurn = null;
+      nextTurns = [];
+      return;
     }
+    const mine = state.players.find((player) => player.id === playerId);
+    if (sentTurn && (mine?.direction === sentTurn || Date.now() - sentAt > 800)) sentTurn = null;
+    if (!sentTurn && nextTurns.length && socket?.readyState === WebSocket.OPEN) transmit(nextTurns.shift());
   }
 
   function leave() {
@@ -591,13 +621,11 @@
     $('resume').click();
   });
 
-  document.addEventListener('click', (event) => {
-    const button = event.target.closest('[data-dir]');
-    if (!active || !button) return;
+  document.addEventListener('snake-steer', (event) => {
+    if (!active) return;
     event.preventDefault();
-    event.stopImmediatePropagation();
-    sendDirection(button.dataset.dir);
-  }, true);
+    sendDirection(event.detail);
+  });
   document.addEventListener('keydown', (event) => {
     if (!active || event.target.closest?.('input,select,textarea')) return;
     const direction = {

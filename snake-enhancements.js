@@ -671,6 +671,8 @@
       }
       .pad:has(> .abilities[hidden]) { grid-template-rows: 0 72px 72px; }
       .pad button { width: 100%; height: 100%; min-height: 0; border-radius: 16px; font-size: 44px; line-height: 1; }
+      .pad, .pad button { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+      .pad .pressed { filter: brightness(1.45); }
       .pad .up { grid-column: 2; grid-row: 2; }
       .pad .down { grid-column: 2; grid-row: 3; }
       .pad .left { grid-column: 1; grid-row: 2 / span 2; }
